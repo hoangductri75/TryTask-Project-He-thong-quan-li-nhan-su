@@ -1,0 +1,10 @@
+node_modules
+# Keep environment variables out of version control
+.env
+
+/src/generated/prisma
+# File tự sinh khi chạy prisma init (cho công cụ AI, không cần cho dự án)
+.claude/
+.windsurf/
+.agents/
+skills-lock.json
