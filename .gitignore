@@ -1,0 +1,22 @@
+# Thư viện cài thêm (rất nặng, có thể tải lại bằng npm install)
+node_modules/
+
+# Biến môi trường: chứa mật khẩu, khóa bí mật. TUYỆT ĐỐI không đưa lên GitHub
+.env
+.env.*
+!.env.example
+
+# File build (sinh tự động)
+dist/
+build/
+
+# File upload khi chạy thử (ảnh, hợp đồng của nhân viên)
+uploads/
+
+# File log và file hệ thống
+*.log
+.DS_Store
+Thumbs.db
+
+# Cấu hình riêng của VS Code
+.vscode/
