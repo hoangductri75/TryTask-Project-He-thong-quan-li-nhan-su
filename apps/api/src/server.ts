@@ -1,15 +1,17 @@
 import Fastify from 'fastify';
+import cors from '@fastify/cors';
 
-// Tạo một ứng dụng Fastify. logger: true để in nhật ký mỗi request ra terminal.
 const app = Fastify({ logger: true });
 
-// Tạo endpoint: khi ai đó gửi yêu cầu GET tới địa chỉ /health
-// thì trả về một đối tượng JSON.
+// CORS: chỉ cho phép trang web ở địa chỉ này gọi vào API.
+await app.register(cors, {
+  origin: 'http://localhost:5173',
+});
+
 app.get('/health', async () => {
   return { status: 'ok', message: 'HRM API dang chay' };
 });
 
-// Hàm khởi động server, lắng nghe ở cổng (port) 3000.
 const start = async () => {
   try {
     await app.listen({ port: 3000, host: '127.0.0.1' });
