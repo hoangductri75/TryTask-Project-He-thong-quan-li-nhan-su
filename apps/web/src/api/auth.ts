@@ -13,7 +13,7 @@ export type LoginResult = {
   user: AuthUser;
 };
 
-// Gọi POST /auth/login. Thành công thì trả dữ liệu, thất bại thì ném lỗi có câu thông báo dễ hiểu.
+// ===== Đăng nhập =====
 export async function login(email: string, password: string): Promise<LoginResult> {
   let res: Response;
   try {
@@ -21,6 +21,7 @@ export async function login(email: string, password: string): Promise<LoginResul
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
+      credentials: 'include', // để trình duyệt nhận cookie refresh token từ Backend
     });
   } catch {
     throw new Error('Không kết nối được tới máy chủ. Vui lòng thử lại sau.');
@@ -31,4 +32,46 @@ export async function login(email: string, password: string): Promise<LoginResul
   if (!res.ok) throw new Error('Không thể đăng nhập lúc này. Vui lòng thử lại.');
 
   return res.json();
+}
+
+// ===== Khôi phục phiên đăng nhập bằng cookie refresh token =====
+// Trả về null nếu không có phiên hợp lệ (chưa đăng nhập hoặc đã hết hạn).
+async function requestRefresh(): Promise<LoginResult | null> {
+  try {
+    // Không có body và không có Content-Type: Backend không cần nội dung gì
+    const res = await fetch(`${API_URL}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include', // gửi kèm cookie refresh_token
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as LoginResult;
+  } catch {
+    return null;
+  }
+}
+
+// Nếu có hai nơi cùng gọi refresh một lúc thì dùng CHUNG một lần gọi.
+// Lý do: mỗi lần refresh đổi (xoay vòng) token, gọi song song sẽ làm một lần bị từ chối.
+// (Ở chế độ phát triển, React cố ý chạy useEffect hai lần nên tình huống này có thật.)
+let inFlightRefresh: Promise<LoginResult | null> | null = null;
+
+export function refreshSession(): Promise<LoginResult | null> {
+  if (!inFlightRefresh) {
+    inFlightRefresh = requestRefresh().finally(() => {
+      inFlightRefresh = null;
+    });
+  }
+  return inFlightRefresh;
+}
+
+// ===== Đăng xuất: báo Backend thu hồi phiên và xóa cookie =====
+export async function logout(): Promise<void> {
+  try {
+    await fetch(`${API_URL}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+    });
+  } catch {
+    // Dù không báo được Backend, giao diện vẫn đăng xuất ở phía người dùng
+  }
 }

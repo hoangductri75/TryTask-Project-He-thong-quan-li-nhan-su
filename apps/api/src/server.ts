@@ -1,5 +1,6 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
+import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
 import { env } from './config/env.js';
@@ -8,10 +9,15 @@ import { userRoutes } from './modules/users/users.routes.js';
 
 const app = Fastify({ logger: true });
 
-// CORS: chỉ cho phép trang web ở địa chỉ này gọi vào API
+// CORS: chỉ cho phép trang web ở địa chỉ này gọi vào API.
+// credentials: true để trình duyệt được phép gửi/nhận cookie.
 await app.register(cors, {
   origin: 'http://localhost:5173',
+  credentials: true,
 });
+
+// Cho phép đọc/ghi cookie
+await app.register(cookie);
 
 // Giới hạn request; global: false nghĩa là chỉ áp dụng cho route nào bật nó
 await app.register(rateLimit, { global: false });
