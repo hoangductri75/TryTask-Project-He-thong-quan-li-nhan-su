@@ -1,51 +1,28 @@
 import { useState } from 'react';
-
-// Mô tả hình dạng dữ liệu Backend trả về
-type HealthResponse = {
-  status: string;
-  message: string;
-};
+import LoginPage from './pages/LoginPage';
+import type { LoginResult } from './api/auth';
 
 function App() {
-  // state = "bộ nhớ" của component; khi đổi giá trị, giao diện tự cập nhật
-  const [data, setData] = useState<HealthResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Thông tin đăng nhập (kèm token) chỉ giữ trong bộ nhớ của trang, KHÔNG lưu localStorage.
+  const [auth, setAuth] = useState<LoginResult | null>(null);
 
-  const checkApi = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      // Gửi request GET tới Backend
-      const res = await fetch('http://localhost:3000/health');
-      if (!res.ok) {
-        throw new Error(`Server tra ve ma loi ${res.status}`);
-      }
-      const json: HealthResponse = await res.json();
-      setData(json);
-    } catch (err) {
-      setData(null);
-      setError(err instanceof Error ? err.message : 'Khong ket noi duoc Backend');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Chưa đăng nhập: hiện trang đăng nhập
+  if (!auth) {
+    return <LoginPage onLoggedIn={setAuth} />;
+  }
 
+  // Đã đăng nhập: trang tạm, sẽ được thay bằng giao diện thật ở các bước sau
   return (
-    <div style={{ padding: 32, fontFamily: 'sans-serif' }}>
-      <h1>HRM System</h1>
-
-      <button onClick={checkApi} disabled={loading}>
-        {loading ? 'Dang kiem tra...' : 'Kiem tra Backend'}
+    <main className="home">
+      <h1>Xin chào</h1>
+      <p>
+        {auth.user.email} <span className="badge">{auth.user.role}</span>
+      </p>
+      <p>Bạn đã đăng nhập thành công. Trang chủ sẽ được xây dựng ở các bước tiếp theo.</p>
+      <button className="btn-outline" onClick={() => setAuth(null)}>
+        Đăng xuất
       </button>
-
-      {data && (
-        <p style={{ color: 'green' }}>
-          ✔ {data.message} (status: {data.status})
-        </p>
-      )}
-      {error && <p style={{ color: 'red' }}>✘ {error}</p>}
-    </div>
+    </main>
   );
 }
 
