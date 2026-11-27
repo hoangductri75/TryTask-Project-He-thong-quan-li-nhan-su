@@ -23,7 +23,7 @@ export const navItems: NavItem[] = [
   { label: 'Nhân viên', to: '/employees', icon: Users, roles: ['ADMIN', 'HR', 'MANAGER'], ready: false },
   { label: 'Phòng ban', to: '/departments', icon: Building2, roles: ['ADMIN', 'HR', 'MANAGER'], ready: false },
   { label: 'Chấm công', to: '/attendance', icon: Clock, ready: false },
-  { label: 'Nghỉ phép & phê duyệt', to: '/leave', icon: CalendarCheck, ready: false },
+  { label: 'Nghỉ phép', to: '/leave', icon: CalendarCheck, ready: false },
   { label: 'Công việc', to: '/tasks', icon: ListTodo, ready: false },
   { label: 'Bảng lương', to: '/payroll', icon: Wallet, roles: ['ADMIN', 'HR'], ready: false },
 ];

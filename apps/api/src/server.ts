@@ -6,6 +6,9 @@ import rateLimit from '@fastify/rate-limit';
 import { env } from './config/env.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { userRoutes } from './modules/users/users.routes.js';
+import { departmentRoutes } from './modules/departments/departments.routes.js';
+import { positionRoutes } from './modules/positions/positions.routes.js';
+import { employeeRoutes } from './modules/employees/employees.routes.js';
 
 const app = Fastify({ logger: true });
 
@@ -14,6 +17,8 @@ const app = Fastify({ logger: true });
 await app.register(cors, {
   origin: 'http://localhost:5173',
   credentials: true,
+  // Mặc định chỉ cho GET, HEAD, POST; ta cần thêm PATCH và DELETE
+  methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
 });
 
 // Cho phép đọc/ghi cookie
@@ -34,6 +39,9 @@ app.get('/health', async () => {
 
 await app.register(authRoutes);
 await app.register(userRoutes);
+await app.register(departmentRoutes);
+await app.register(positionRoutes);
+await app.register(employeeRoutes);
 
 const start = async () => {
   try {
