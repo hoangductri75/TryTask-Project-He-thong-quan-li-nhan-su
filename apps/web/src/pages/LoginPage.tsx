@@ -1,33 +1,38 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { login } from '../api/auth';
-import type { LoginResult } from '../api/auth';
+import { Navigate, useLocation } from 'react-router';
+import { useAuth } from '../auth/useAuth';
 
-type Props = {
-  // Hàm App truyền vào, được gọi khi đăng nhập thành công
-  onLoggedIn: (result: LoginResult) => void;
-};
+export default function LoginPage() {
+  const { user, checking, signIn } = useAuth();
+  const location = useLocation();
 
-export default function LoginPage({ onLoggedIn }: Props) {
-  // state = "bộ nhớ" của component; đổi giá trị thì giao diện tự vẽ lại
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Trang người dùng định vào trước khi bị chuyển về đây (mặc định là /dashboard)
+  const from = (location.state as { from?: string } | null)?.from ?? '/dashboard';
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault(); // chặn trình duyệt tự tải lại trang khi gửi form
+    e.preventDefault();
     setError(null);
     setLoading(true);
     try {
-      const result = await login(email.trim(), password);
-      onLoggedIn(result);
+      await signIn(email.trim(), password);
+      // Đăng nhập xong, đoạn <Navigate> bên dưới sẽ tự chuyển trang
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đã xảy ra lỗi.');
     } finally {
       setLoading(false);
     }
   };
+
+  // Đã đăng nhập rồi thì không ở lại trang này
+  if (!checking && user) {
+    return <Navigate to={from} replace />;
+  }
 
   return (
     <div className="login-page">
