@@ -7,6 +7,10 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32, 'JWT_SECRET phai dai it nhat 32 ky tu'),
   // Không khai báo trong .env thì mặc định là development (máy của bạn)
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  // Địa chỉ trang web (Frontend), dùng để tạo liên kết trong email
+  APP_URL: z.string().url().default('http://localhost:5173'),
+  // Để trống nếu chưa muốn bật đăng nhập bằng Google
+  GOOGLE_CLIENT_ID: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -1,0 +1,42 @@
+.payslip {
+  padding: 16px 20px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.payslip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--color-border);
+  font-variant-numeric: tabular-nums;
+}
+
+.payslip-row span:last-child,
+.payslip-row strong:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.payslip-section {
+  margin-top: 14px;
+  padding-bottom: 2px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.payslip-total {
+  font-weight: 600;
+}
+
+.payslip-net {
+  margin-top: 6px;
+  padding: 12px 0 4px;
+  border-bottom: 0;
+  color: var(--color-primary);
+  font-size: 18px;
+  font-weight: 700;
+}

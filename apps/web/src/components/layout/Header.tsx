@@ -1,6 +1,7 @@
 import { LogOut, Menu } from 'lucide-react';
 import { useAuth } from '../../auth/useAuth';
 import { roleLabels } from '../../config/navigation';
+import NotificationBell from './NotificationBell';
 
 type Props = {
   onMenuClick: () => void;
@@ -18,6 +19,8 @@ export default function Header({ onMenuClick }: Props) {
       </button>
 
       <div className="header-spacer" />
+
+      <NotificationBell />
 
       <div className="header-user">
         <span className="avatar" aria-hidden="true">

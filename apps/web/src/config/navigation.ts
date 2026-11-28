@@ -1,9 +1,14 @@
 import {
   Building2,
   CalendarCheck,
+  ClipboardCheck,
   Clock,
   LayoutDashboard,
   ListTodo,
+  Network,
+  Receipt,
+  ScrollText,
+  User,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -20,12 +25,17 @@ export type NavItem = {
 
 export const navItems: NavItem[] = [
   { label: 'Tổng quan', to: '/dashboard', icon: LayoutDashboard, ready: true },
+  { label: 'Hồ sơ của tôi', to: '/me', icon: User, ready: true },
+  { label: 'Phiếu lương của tôi', to: '/payslips', icon: Receipt, ready: true },
   { label: 'Nhân viên', to: '/employees', icon: Users, roles: ['ADMIN', 'HR'], ready: true },
-  { label: 'Phòng ban', to: '/departments', icon: Building2, roles: ['ADMIN', 'HR', 'MANAGER'], ready: false },
-  { label: 'Chấm công', to: '/attendance', icon: Clock, ready: false },
-  { label: 'Nghỉ phép', to: '/leave', icon: CalendarCheck, ready: false },
-  { label: 'Công việc', to: '/tasks', icon: ListTodo, ready: false },
-  { label: 'Bảng lương', to: '/payroll', icon: Wallet, roles: ['ADMIN', 'HR'], ready: false },
+  { label: 'Phòng ban', to: '/departments', icon: Building2, roles: ['ADMIN', 'HR', 'MANAGER'], ready: true },
+  { label: 'Sơ đồ tổ chức', to: '/org-chart', icon: Network, ready: true },
+  { label: 'Chấm công', to: '/attendance', icon: Clock, ready: true },
+  { label: 'Nghỉ phép', to: '/leave', icon: CalendarCheck, ready: true },
+  { label: 'Phê duyệt', to: '/approvals', icon: ClipboardCheck, roles: ['ADMIN', 'HR', 'MANAGER'], ready: true },
+  { label: 'Công việc', to: '/tasks', icon: ListTodo, ready: true },
+  { label: 'Bảng lương', to: '/payroll', icon: Wallet, roles: ['ADMIN', 'HR'], ready: true },
+  { label: 'Nhật ký', to: '/audit', icon: ScrollText, roles: ['ADMIN'], ready: true },
 ];
 
 // Tên vai trò hiển thị cho người dùng

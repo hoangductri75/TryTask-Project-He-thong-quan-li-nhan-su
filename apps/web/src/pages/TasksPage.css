@@ -1,0 +1,147 @@
+/* ===== Nhãn trạng thái và ưu tiên của công việc ===== */
+.task-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.task-status--todo {
+  background: #f2f3f5;
+  color: var(--color-text-muted);
+}
+
+.task-status--in_progress {
+  background: #e8f0ff;
+  color: var(--color-primary);
+}
+
+.task-status--review {
+  background: #fff4e0;
+  color: #9a6700;
+}
+
+.task-status--done {
+  background: #e6f7e9;
+  color: #1a7f37;
+}
+
+.priority--high {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.priority--medium {
+  background: #fff4e0;
+  color: #9a6700;
+}
+
+.priority--low {
+  background: #f2f3f5;
+  color: var(--color-text-muted);
+}
+
+.due-overdue {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+/* ===== Hộp chi tiết công việc ===== */
+.modal--wide {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.task-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px 24px;
+  margin: 0 0 16px;
+}
+
+.task-meta dt {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.task-meta dd {
+  margin: 2px 0 0;
+}
+
+.task-desc {
+  margin: 0 0 16px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.comments-title {
+  margin: 8px 0 12px;
+  font-size: 15px;
+}
+
+.comment {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: #fafbfc;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.comment-head {
+  margin-bottom: 4px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.comment-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.comment-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.comment-form textarea {
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+
+.comment-form .btn-primary {
+  width: auto;
+  padding: 0 20px;
+}

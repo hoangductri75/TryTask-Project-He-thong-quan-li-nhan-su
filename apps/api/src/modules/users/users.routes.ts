@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import '@fastify/jwt';
 import argon2 from 'argon2';
 import { z } from 'zod';
+import { recordAudit } from '../../lib/audit.js';
 import { prisma } from '../../lib/prisma.js';
 import { authenticate, requireRole } from '../../middlewares/auth.js';
 
@@ -44,7 +45,12 @@ export async function userRoutes(app: FastifyInstance) {
         // Chỉ trả những cột an toàn, không bao giờ trả passwordHash
         select: { id: true, email: true, role: true, isActive: true, createdAt: true },
       });
-
+            await recordAudit(request, {
+        action: 'USER_CREATED',
+        entityType: 'User',
+        entityId: user.id,
+        summary: `Tạo tài khoản ${user.email} (vai trò ${user.role})`,
+      });
       return reply.code(201).send({ user });
     },
   );

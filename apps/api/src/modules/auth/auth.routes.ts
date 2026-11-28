@@ -1,19 +1,14 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import '@fastify/jwt';
 import '@fastify/cookie';
 import argon2 from 'argon2';
 import { z } from 'zod';
-import { env } from '../../config/env.js';
+import { recordAudit } from '../../lib/audit.js';
 import { prisma } from '../../lib/prisma.js';
 import { authenticate } from '../../middlewares/auth.js';
-import {
-  REFRESH_TOKEN_TTL_DAYS,
-  issueRefreshToken,
-  revokeRefreshToken,
-  rotateRefreshToken,
-} from './refresh-token.js';
-
-const REFRESH_COOKIE = 'refresh_token';
+import { tryLinkProfileByEmail } from './link-profile.js';
+import { issueRefreshToken, revokeRefreshToken, rotateRefreshToken } from './refresh-token.js';
+import { REFRESH_COOKIE, setRefreshCookie } from './session.js';
 
 const loginSchema = z.object({
   email: z.string().email().max(254),
@@ -22,17 +17,6 @@ const loginSchema = z.object({
 
 // Hash giả để thời gian phản hồi như nhau dù email có tồn tại hay không
 const DUMMY_HASH = await argon2.hash('mat-khau-gia-khong-ai-dung');
-
-// Gửi refresh token cho trình duyệt dưới dạng cookie an toàn
-function setRefreshCookie(reply: FastifyReply, token: string) {
-  reply.setCookie(REFRESH_COOKIE, token, {
-    httpOnly: true, // JavaScript trong trang KHÔNG đọc được cookie này
-    secure: env.NODE_ENV === 'production', // khi chạy thật: chỉ gửi qua HTTPS
-    sameSite: 'strict', // không gửi kèm khi request đến từ trang web khác
-    path: '/auth', // chỉ gửi tới các địa chỉ /auth/...
-    maxAge: REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60, // tính bằng giây
-  });
-}
 
 export async function authRoutes(app: FastifyInstance) {
   // ===== Đăng nhập =====
@@ -53,13 +37,34 @@ export async function authRoutes(app: FastifyInstance) {
         where: { email: email.toLowerCase() },
       });
 
-      const passwordOk = await argon2.verify(
-        user?.passwordHash ?? DUMMY_HASH,
-        password,
-      );
+      // Tài khoản chỉ dùng Google không có mật khẩu: so với hash giả nên chắc chắn thất bại
+      const passwordOk = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password);
 
       if (!user || !passwordOk || !user.isActive) {
+        await recordAudit(request, {
+          action: 'LOGIN_FAILED',
+          actorEmail: email,
+          summary: 'Đăng nhập thất bại',
+        });
         return reply.code(401).send({ message: 'Email hoac mat khau khong dung' });
+      }
+
+      // Tài khoản tự đăng ký phải xác minh email trước khi đăng nhập
+      if (user.selfRegistered && !user.emailVerifiedAt) {
+        return reply.code(403).send({ message: 'Email chua duoc xac minh' });
+      }
+
+      // Tự liên kết hồ sơ nhân viên nếu email trùng (phòng khi HR tạo hồ sơ sau khi người này đăng ký)
+      const linked = await tryLinkProfileByEmail(user);
+      if (linked) {
+        await recordAudit(request, {
+          action: 'PROFILE_LINKED',
+          actorUserId: user.id,
+          actorEmail: user.email,
+          entityType: 'User',
+          entityId: user.id,
+          summary: 'Tự liên kết hồ sơ nhân viên theo email',
+        });
       }
 
       const accessToken = await reply.jwtSign({ sub: user.id, role: user.role });
@@ -67,6 +72,13 @@ export async function authRoutes(app: FastifyInstance) {
       // Cấp refresh token và gửi bằng cookie
       const refreshToken = await issueRefreshToken(user.id);
       setRefreshCookie(reply, refreshToken);
+
+      await recordAudit(request, {
+        action: 'LOGIN_SUCCESS',
+        actorUserId: user.id,
+        actorEmail: user.email,
+        summary: 'Đăng nhập thành công',
+      });
 
       return {
         accessToken,

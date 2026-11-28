@@ -1,0 +1,105 @@
+import { useState } from 'react';
+import type { Task, TaskStatus } from '../api/tasks';
+import { formatDate } from '../utils/format';
+import { isOverdue, priorityLabels, taskStatusLabels } from '../utils/taskLabels';
+import './TaskBoard.css';
+
+type Props = {
+  tasks: Task[];
+  disabled: boolean; // true khi đang gửi một yêu cầu đổi trạng thái
+  onOpen: (id: string) => void;
+  onMove: (task: Task, status: TaskStatus) => void;
+};
+
+const columns: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'];
+
+export default function TaskBoard({ tasks, disabled, onOpen, onMove }: Props) {
+  // Cột đang được kéo thẻ ngang qua (để tô sáng)
+  const [overColumn, setOverColumn] = useState<TaskStatus | null>(null);
+
+  return (
+    <div className="board">
+      {columns.map((column) => {
+        const items = tasks.filter((t) => t.status === column);
+
+        return (
+          <section
+            key={column}
+            className={`board-col ${overColumn === column ? 'board-col--over' : ''}`}
+            aria-label={taskStatusLabels[column]}
+            onDragOver={(e) => {
+              e.preventDefault(); // bắt buộc có dòng này thì cột mới nhận được lệnh thả
+              setOverColumn(column);
+            }}
+            onDragLeave={(e) => {
+              // Chỉ bỏ tô sáng khi rời hẳn cột, không phải khi đi qua thẻ con bên trong
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverColumn(null);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOverColumn(null);
+              const id = e.dataTransfer.getData('text/plain');
+              const task = tasks.find((t) => t.id === id);
+              if (task && task.status !== column && task.permissions.canChangeStatus) {
+                onMove(task, column);
+              }
+            }}
+          >
+            <h3 className="board-col-title">
+              {taskStatusLabels[column]}
+              <span className="board-count">{items.length}</span>
+            </h3>
+
+            {items.length === 0 && <div className="board-empty">Không có công việc</div>}
+
+            {items.map((t) => (
+              <article
+                key={t.id}
+                className="board-card"
+                draggable={t.permissions.canChangeStatus && !disabled}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('text/plain', t.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+              >
+                <button className="link-button board-card-title" onClick={() => onOpen(t.id)}>
+                  {t.title}
+                </button>
+
+                <div className="board-card-meta">
+                  <span className={`task-badge priority--${t.priority.toLowerCase()}`}>
+                    {priorityLabels[t.priority]}
+                  </span>
+                  {t.dueDate && (
+                    <span className={isOverdue(t.dueDate, t.status) ? 'due-overdue' : 'cell-sub'}>
+                      {formatDate(t.dueDate)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="cell-sub">{t.assignee ? t.assignee.fullName : 'Chưa giao'}</div>
+
+                {/* Ô chọn trạng thái: dành cho bàn phím và màn hình cảm ứng (không kéo thả được) */}
+                {t.permissions.canChangeStatus && (
+                  <select
+                    className="select board-select"
+                    aria-label={`Đổi trạng thái: ${t.title}`}
+                    value={t.status}
+                    onChange={(e) => onMove(t, e.target.value as TaskStatus)}
+                    disabled={disabled}
+                  >
+                    {columns.map((s) => (
+                      <option key={s} value={s}>
+                        {taskStatusLabels[s]}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </article>
+            ))}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

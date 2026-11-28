@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Pencil, Plus, Search, Wallet } from 'lucide-react';
 import { ApiError, isAbortError } from '../api/http';
 import { listEmployees } from '../api/employees';
-import type { EmployeeListResponse, EmployeeStatus } from '../api/employees';
+import type { Employee, EmployeeListResponse, EmployeeStatus } from '../api/employees';
 import { listDepartments, listPositions } from '../api/lookups';
 import type { DepartmentOption, PositionOption } from '../api/lookups';
+import AccountModal from '../components/AccountModal';
+import EmployeeFormModal from '../components/EmployeeFormModal';
+import SalaryModal from '../components/SalaryModal';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { formatDate, statusLabels } from '../utils/format';
 import './EmployeesPage.css';
@@ -14,6 +17,9 @@ const PAGE_SIZE = 10;
 // Kết quả của một lần gọi API, gắn kèm "key" để biết nó thuộc yêu cầu nào
 type Result = { key: string; data: EmployeeListResponse | null; error: string | null };
 
+// Hộp thoại: null = đóng; employee = null là thêm mới, có giá trị là sửa
+type ModalState = { employee: Employee | null } | null;
+
 export default function EmployeesPage() {
   // ===== Điều kiện lọc =====
   const [search, setSearch] = useState('');
@@ -21,12 +27,18 @@ export default function EmployeesPage() {
   const [positionId, setPositionId] = useState('');
   const [status, setStatus] = useState<EmployeeStatus | ''>('');
   const [page, setPage] = useState(1);
-  const [reloadCount, setReloadCount] = useState(0); // tăng lên mỗi khi bấm "Thử lại"
+  const [reloadCount, setReloadCount] = useState(0); // tăng lên để tải lại danh sách
 
   // ===== Dữ liệu =====
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [positions, setPositions] = useState<PositionOption[]>([]);
   const [result, setResult] = useState<Result | null>(null);
+
+  // ===== Hộp thoại và thông báo =====
+  const [modal, setModal] = useState<ModalState>(null);
+  const [accountFor, setAccountFor] = useState<Employee | null>(null);
+  const [salaryFor, setSalaryFor] = useState<Employee | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Chờ người dùng gõ xong mới tìm
   const debouncedSearch = useDebouncedValue(search.trim(), 400);
@@ -44,7 +56,7 @@ export default function EmployeesPage() {
   // Đang tải = kết quả đang có chưa thuộc về yêu cầu hiện tại
   const loading = result?.key !== requestKey;
 
-  // Nạp danh sách phòng ban và chức vụ cho các ô lọc (một lần khi mở trang)
+  // Nạp danh sách phòng ban và chức vụ cho các ô lọc và form (một lần khi mở trang)
   useEffect(() => {
     let cancelled = false;
 
@@ -55,7 +67,7 @@ export default function EmployeesPage() {
         setPositions(positionList);
       })
       .catch(() => {
-        // Nếu lỗi, ô lọc sẽ trống; danh sách chính vẫn dùng được
+        // Nếu lỗi, ô chọn sẽ trống; danh sách chính vẫn dùng được
       });
 
     return () => {
@@ -89,10 +101,18 @@ export default function EmployeesPage() {
     return () => controller.abort();
   }, [requestKey, debouncedSearch, departmentId, positionId, status, page]);
 
+  // Thông báo thành công tự tắt sau 4 giây
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   const data = result?.data ?? null;
   const errorMessage = !loading ? (result?.error ?? null) : null;
   const hasFilter =
     debouncedSearch !== '' || departmentId !== '' || positionId !== '' || status !== '';
+  const isEmpty = data !== null && data.items.length === 0;
 
   const clearFilters = () => {
     setSearch('');
@@ -102,12 +122,33 @@ export default function EmployeesPage() {
     setPage(1);
   };
 
+  const handleSaved = (message: string) => {
+    setModal(null);
+    setNotice(message);
+    setReloadCount((c) => c + 1); // tải lại danh sách để thấy thay đổi
+  };
+
   return (
     <div>
-      <div className="page-header">
-        <h1>Nhân viên</h1>
-        <p>Danh sách hồ sơ nhân sự của công ty</p>
+      <div className="page-header-row">
+        <div className="page-header">
+          <h1>Nhân viên</h1>
+          <p>Danh sách hồ sơ nhân sự của công ty</p>
+        </div>
+        <button
+          className="btn-primary btn-primary--inline"
+          onClick={() => setModal({ employee: null })}
+        >
+          <Plus size={16} aria-hidden="true" />
+          Thêm nhân viên
+        </button>
       </div>
+
+      {notice && (
+        <div className="toast" role="status">
+          {notice}
+        </div>
+      )}
 
       {/* ===== Thanh tìm kiếm và bộ lọc ===== */}
       <div className="toolbar">
@@ -189,17 +230,19 @@ export default function EmployeesPage() {
         </div>
       )}
 
-      {/* ===== Trạng thái ĐANG TẢI lần đầu ===== */}
-      {!errorMessage && !data && <div className="empty-state">Đang tải danh sách...</div>}
+      {/* ===== Trạng thái ĐANG TẢI ===== */}
+      {!errorMessage && (data === null || (loading && isEmpty)) && (
+        <div className="empty-state">Đang tải danh sách...</div>
+      )}
 
       {/* ===== Trạng thái TRỐNG ===== */}
-      {!errorMessage && data && data.items.length === 0 && !loading && (
+      {!errorMessage && isEmpty && !loading && (
         <div className="empty-state">
           <h2>{hasFilter ? 'Không tìm thấy nhân viên phù hợp' : 'Chưa có nhân viên nào'}</h2>
           <p>
             {hasFilter
               ? 'Hãy thử đổi từ khóa hoặc bỏ bớt bộ lọc.'
-              : 'Nhân viên mới sẽ hiển thị ở đây sau khi được thêm vào hệ thống.'}
+              : 'Bấm "Thêm nhân viên" để tạo hồ sơ đầu tiên.'}
           </p>
           {hasFilter && (
             <button className="btn-outline state-action" onClick={clearFilters}>
@@ -210,7 +253,7 @@ export default function EmployeesPage() {
       )}
 
       {/* ===== BẢNG DỮ LIỆU ===== */}
-      {!errorMessage && data && data.items.length > 0 && (
+      {!errorMessage && data !== null && data.items.length > 0 && (
         <>
           <div className={`table-wrap ${loading ? 'is-loading' : ''}`} aria-busy={loading}>
             <table className="table">
@@ -222,23 +265,61 @@ export default function EmployeesPage() {
                   <th>Chức vụ</th>
                   <th>Ngày vào làm</th>
                   <th>Trạng thái</th>
+                  <th>Tài khoản</th>
+                  <th>
+                    <span className="sr-only">Thao tác</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {data.items.map((e) => (
-                  <tr key={e.id}>
-                    <td className="mono">{e.employeeCode}</td>
+                {data.items.map((emp) => (
+                  <tr key={emp.id}>
+                    <td className="mono">{emp.employeeCode}</td>
                     <td>
-                      <div className="cell-name">{e.fullName}</div>
-                      <div className="cell-sub">{e.email}</div>
+                      <div className="cell-name">{emp.fullName}</div>
+                      <div className="cell-sub">{emp.email}</div>
                     </td>
-                    <td>{e.department?.name ?? '—'}</td>
-                    <td>{e.position?.title ?? '—'}</td>
-                    <td>{formatDate(e.hireDate)}</td>
+                    <td>{emp.department?.name ?? '—'}</td>
+                    <td>{emp.position?.title ?? '—'}</td>
+                    <td>{formatDate(emp.hireDate)}</td>
                     <td>
-                      <span className={`status-badge status-badge--${e.status.toLowerCase()}`}>
-                        {statusLabels[e.status]}
+                      <span className={`status-badge status-badge--${emp.status.toLowerCase()}`}>
+                        {statusLabels[emp.status]}
                       </span>
+                    </td>
+                    <td>
+                      {emp.hasAccount ? (
+                        <span className="account-badge">Đã có</span>
+                      ) : emp.status === 'RESIGNED' ? (
+                        '—'
+                      ) : (
+                        <button
+                          className="btn-outline btn-small"
+                          onClick={() => setAccountFor(emp)}
+                        >
+                          Cấp tài khoản
+                        </button>
+                      )}
+                    </td>
+                    <td>
+                      <div className="row-actions">
+                        <button
+                          className="icon-btn"
+                          title="Cấu hình lương"
+                          aria-label={`Cấu hình lương ${emp.fullName}`}
+                          onClick={() => setSalaryFor(emp)}
+                        >
+                          <Wallet size={16} />
+                        </button>
+                        <button
+                          className="icon-btn"
+                          title="Sửa"
+                          aria-label={`Sửa ${emp.fullName}`}
+                          onClick={() => setModal({ employee: emp })}
+                        >
+                          <Pencil size={16} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -269,6 +350,38 @@ export default function EmployeesPage() {
             </div>
           </div>
         </>
+      )}
+
+      {/* ===== Hộp thoại thêm / sửa ===== */}
+      {modal && (
+        <EmployeeFormModal
+          employee={modal.employee}
+          departments={departments}
+          positions={positions}
+          onClose={() => setModal(null)}
+          onSaved={handleSaved}
+        />
+      )}
+
+      {/* ===== Hộp thoại cấu hình lương ===== */}
+      {salaryFor && (
+        <SalaryModal
+          employee={salaryFor}
+          onClose={() => setSalaryFor(null)}
+          onSaved={(message) => {
+            setSalaryFor(null);
+            setNotice(message);
+          }}
+        />
+      )}
+
+      {/* ===== Hộp thoại cấp tài khoản ===== */}
+      {accountFor && (
+        <AccountModal
+          employee={accountFor}
+          onClose={() => setAccountFor(null)}
+          onCreated={() => setReloadCount((c) => c + 1)}
+        />
       )}
     </div>
   );

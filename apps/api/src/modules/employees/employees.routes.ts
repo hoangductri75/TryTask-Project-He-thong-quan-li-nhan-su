@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import '@fastify/jwt';
 import { z } from 'zod';
+import { recordAudit } from '../../lib/audit.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
@@ -69,7 +70,7 @@ const listQuery = z.object({
 });
 
 // ===== Những cột trả về cho client (không có passwordHash hay dữ liệu tài khoản) =====
-const employeeSelect = {
+export const employeeSelect = {
   id: true,
   employeeCode: true,
   fullName: true,
@@ -91,7 +92,7 @@ const employeeSelect = {
 type EmployeeRow = Prisma.EmployeeGetPayload<{ select: typeof employeeSelect }>;
 
 // Đổi ngày về dạng YYYY-MM-DD, và chỉ cho biết "có tài khoản hay không" thay vì lộ userId
-function serialize({ userId, dateOfBirth, hireDate, ...rest }: EmployeeRow) {
+export function serialize({ userId, dateOfBirth, hireDate, ...rest }: EmployeeRow) {
   return {
     ...rest,
     dateOfBirth: toDateOnly(dateOfBirth),
@@ -268,7 +269,12 @@ export async function employeeRoutes(app: FastifyInstance) {
       },
       select: employeeSelect,
     });
-
+        await recordAudit(request, {
+      action: 'EMPLOYEE_CREATED',
+      entityType: 'Employee',
+      entityId: created.id,
+      summary: `Thêm nhân viên ${created.employeeCode}`,
+    });
     return reply.code(201).send({ employee: serialize(created) });
   });
 
@@ -347,7 +353,12 @@ export async function employeeRoutes(app: FastifyInstance) {
 
       return row;
     });
-
+      await recordAudit(request, {
+      action: 'EMPLOYEE_UPDATED',
+      entityType: 'Employee',
+      entityId: id,
+      summary: `Sửa hồ sơ ${updated.employeeCode}${d.status ? ` (trạng thái: ${d.status})` : ''}`,
+    });
     return { employee: serialize(updated) };
   });
 }

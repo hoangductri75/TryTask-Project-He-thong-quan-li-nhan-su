@@ -1,0 +1,13 @@
+.tree-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tree-branch {
+  color: var(--color-text-muted);
+}
+
+.table--narrow {
+  min-width: 560px;
+}

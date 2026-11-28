@@ -20,12 +20,19 @@ export type FieldIssue = { field: string; message: string };
 export class ApiError extends Error {
   status: number;
   issues: FieldIssue[];
+  serverMessage: string | null;
 
-  constructor(status: number, message: string, issues: FieldIssue[] = []) {
+  constructor(
+    status: number,
+    message: string,
+    issues: FieldIssue[] = [],
+    serverMessage: string | null = null,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.issues = issues;
+    this.serverMessage = serverMessage;
   }
 }
 
@@ -64,7 +71,7 @@ const statusMessages: Record<number, string> = {
 };
 
 async function toApiError(res: Response): Promise<ApiError> {
-  let body: { issues?: FieldIssue[] } | null = null;
+  let body: { message?: string; issues?: FieldIssue[] } | null = null;
   try {
     body = await res.json();
   } catch {
@@ -76,13 +83,13 @@ async function toApiError(res: Response): Promise<ApiError> {
       ? 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.'
       : (statusMessages[res.status] ?? 'Đã xảy ra lỗi.');
 
-  return new ApiError(res.status, message, body?.issues ?? []);
+  return new ApiError(res.status, message, body?.issues ?? [], body?.message ?? null);
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+// Gửi request; nếu access token hết hạn (401) thì làm mới MỘT lần rồi gọi lại
+async function request(path: string, init: RequestInit): Promise<Response> {
   let res = await sendSafe(path, init);
 
-  // Access token hết hạn (sau 15 phút): thử làm mới MỘT lần rồi gọi lại
   if (res.status === 401) {
     const session = await refreshSession();
     if (!session) {
@@ -95,6 +102,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     res = await sendSafe(path, init);
   }
 
+  return res;
+}
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await request(path, init);
   if (!res.ok) {
     throw await toApiError(res);
   }
@@ -102,4 +114,13 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     return undefined as T;
   }
   return (await res.json()) as T;
+}
+
+// Tải một file (ví dụ bảng lương CSV) có kèm token đăng nhập
+export async function apiDownload(path: string): Promise<Blob> {
+  const res = await request(path, {});
+  if (!res.ok) {
+    throw await toApiError(res);
+  }
+  return res.blob();
 }

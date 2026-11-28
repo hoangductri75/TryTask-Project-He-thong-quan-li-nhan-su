@@ -1,0 +1,48 @@
+.modal.salary-modal {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.salary-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.salary-row {
+  display: grid;
+  grid-template-columns: 120px 1fr 150px 150px 36px;
+  gap: 8px;
+  align-items: center;
+}
+
+.salary-row .input,
+.salary-row .select {
+  width: 100%;
+}
+
+.salary-preview {
+  margin-top: 16px;
+  padding: 12px;
+  background: #fafbfc;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius);
+  font-size: 14px;
+}
+
+.salary-preview div {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+
+.salary-section-title {
+  margin: 8px 0 8px;
+  font-size: 15px;
+}
+
+@media (max-width: 600px) {
+  .salary-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}

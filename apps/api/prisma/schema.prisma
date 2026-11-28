@@ -35,16 +35,24 @@ enum EmployeeStatus {
 // ===== Bảng users: tài khoản đăng nhập =====
 
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  role         Role     @default(EMPLOYEE)
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id              String    @id @default(uuid())
+  email           String    @unique
+  passwordHash    String?   @map("password_hash")
+  role            Role      @default(EMPLOYEE)
+  isActive        Boolean   @default(true) @map("is_active")
+  selfRegistered  Boolean   @default(false) @map("self_registered")
+  emailVerifiedAt DateTime? @map("email_verified_at")
+  googleSub       String?   @unique @map("google_sub")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
 
-    employee Employee?
-  refreshTokens RefreshToken[]
+  employee       Employee?
+  refreshTokens  RefreshToken[]
+  emailTokens    EmailToken[]
+  leaveDecisions LeaveRequest[] @relation("LeaveDecider")
+  createdTasks   Task[]         @relation("TaskCreator")
+  taskComments   TaskComment[]
+  notifications  Notification[]
 
   @@map("users")
 }
@@ -107,6 +115,11 @@ model Employee {
   position   Position?   @relation(fields: [positionId], references: [id])
   manager    Employee?   @relation("ManagerReports", fields: [managerId], references: [id])
   reports    Employee[]  @relation("ManagerReports")
+  attendanceRecords AttendanceRecord[]
+  leaveRequests LeaveRequest[]
+  assignedTasks Task[] @relation("TaskAssignee")
+  salaryProfile SalaryProfile?
+  payslips      Payslip[]
 
   @@map("employees")
 }
@@ -124,4 +137,264 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+// ===== Bảng attendance_records: chấm công vào/ra ca, mỗi nhân viên một dòng mỗi ngày =====
+
+model AttendanceRecord {
+  id         String    @id @default(uuid())
+  employeeId String    @map("employee_id")
+  workDate   DateTime  @map("work_date") @db.Date
+  checkInAt  DateTime  @map("check_in_at")
+  checkOutAt DateTime? @map("check_out_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  // Một nhân viên chỉ có MỘT bản ghi mỗi ngày: database tự chặn vào ca hai lần
+  @@unique([employeeId, workDate])
+  @@index([workDate])
+  @@map("attendance_records")
+}
+// ===== Nghỉ phép =====
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  UNPAID
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model LeaveRequest {
+  id              String      @id @default(uuid())
+  employeeId      String      @map("employee_id")
+  type            LeaveType
+  startDate       DateTime    @map("start_date") @db.Date
+  endDate         DateTime    @map("end_date") @db.Date
+  days            Int
+  reason          String?
+  status          LeaveStatus @default(PENDING)
+  decidedByUserId String?     @map("decided_by_user_id")
+  decidedAt       DateTime?   @map("decided_at")
+  decisionNote    String?     @map("decision_note")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  employee  Employee @relation(fields: [employeeId], references: [id])
+  decidedBy User?    @relation("LeaveDecider", fields: [decidedByUserId], references: [id])
+
+  @@index([employeeId, startDate])
+  @@index([status])
+  @@map("leave_requests")
+}
+// ===== Bảng audit_logs: nhật ký thao tác (chỉ ghi thêm, không sửa, không xóa) =====
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorUserId String?  @map("actor_user_id")
+  actorEmail  String?  @map("actor_email")
+  action      String
+  entityType  String?  @map("entity_type")
+  entityId    String?  @map("entity_id")
+  summary     String?
+  ip          String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([action])
+  @@map("audit_logs")
+}// ===== Công việc =====
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model Task {
+  id            String       @id @default(uuid())
+  title         String
+  description   String?
+  status        TaskStatus   @default(TODO)
+  priority      TaskPriority @default(MEDIUM)
+  dueDate       DateTime?    @map("due_date") @db.Date
+  creatorUserId String       @map("creator_user_id")
+  assigneeId    String?      @map("assignee_id")
+  completedAt   DateTime?    @map("completed_at")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  creator  User          @relation("TaskCreator", fields: [creatorUserId], references: [id])
+  assignee Employee?     @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  comments TaskComment[]
+
+  @@index([assigneeId, status])
+  @@index([creatorUserId])
+  @@index([dueDate])
+  @@map("tasks")
+}
+
+model TaskComment {
+  id           String   @id @default(uuid())
+  taskId       String   @map("task_id")
+  authorUserId String   @map("author_user_id")
+  content      String
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorUserId], references: [id])
+
+  @@index([taskId, createdAt])
+  @@map("task_comments")
+}
+
+// Thông báo trong ứng dụng. taskId không có khóa ngoại để thông báo cũ vẫn còn khi công việc bị xóa.
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  type      String
+  title     String
+  taskId    String?   @map("task_id")
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+// ===== Bảng lương =====
+// Tiền lưu bằng số nguyên (đồng). Phần trăm lưu theo "phần vạn": 1% = 100.
+
+enum SalaryItemType {
+  ALLOWANCE
+  DEDUCTION
+}
+
+enum SalaryItemKind {
+  FIXED
+  PERCENT
+}
+
+enum PayrollStatus {
+  DRAFT
+  FINALIZED
+}
+
+model SalaryProfile {
+  id         String   @id @default(uuid())
+  employeeId String   @unique @map("employee_id")
+  baseSalary Int      @map("base_salary")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  employee Employee     @relation(fields: [employeeId], references: [id])
+  items    SalaryItem[]
+
+  @@map("salary_profiles")
+}
+
+model SalaryItem {
+  id        String         @id @default(uuid())
+  profileId String         @map("profile_id")
+  type      SalaryItemType
+  name      String
+  kind      SalaryItemKind
+  value     Int
+
+  profile SalaryProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@map("salary_items")
+}
+
+model PayrollPeriod {
+  id                String        @id @default(uuid())
+  month             String        @unique
+  standardDays      Int           @map("standard_days")
+  status            PayrollStatus @default(DRAFT)
+  createdByUserId   String        @map("created_by_user_id")
+  finalizedByUserId String?       @map("finalized_by_user_id")
+  generatedAt       DateTime?     @map("generated_at")
+  finalizedAt       DateTime?     @map("finalized_at")
+  createdAt         DateTime      @default(now()) @map("created_at")
+
+  payslips Payslip[]
+
+  @@map("payroll_periods")
+}
+
+// Phiếu lương lưu BẢN CHỤP số liệu lúc tính (kể cả mã và tên nhân viên) để lịch sử không bị đổi
+model Payslip {
+  id              String   @id @default(uuid())
+  periodId        String   @map("period_id")
+  employeeId      String   @map("employee_id")
+  employeeCode    String   @map("employee_code")
+  employeeName    String   @map("employee_name")
+  baseSalary      Int      @map("base_salary")
+  standardDays    Int      @map("standard_days")
+  paidDays        Int      @map("paid_days")
+  unpaidLeaveDays Int      @map("unpaid_leave_days")
+  earnedBase      Int      @map("earned_base")
+  allowancesTotal Int      @map("allowances_total")
+  deductionsTotal Int      @map("deductions_total")
+  grossPay        Int      @map("gross_pay")
+  netPay          Int      @map("net_pay")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  period   PayrollPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  employee Employee      @relation(fields: [employeeId], references: [id])
+  items    PayslipItem[]
+
+  @@unique([periodId, employeeId])
+  @@index([employeeId])
+  @@map("payslips")
+}
+
+model PayslipItem {
+  id        String         @id @default(uuid())
+  payslipId String         @map("payslip_id")
+  type      SalaryItemType
+  name      String
+  amount    Int
+
+  payslip Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+
+  @@index([payslipId])
+  @@map("payslip_items")
+}
+// ===== Liên kết gửi qua email: xác minh email và đặt lại mật khẩu =====
+// Chỉ lưu bản băm của token; mỗi token dùng một lần và có hạn.
+
+enum EmailTokenType {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+model EmailToken {
+  id        String         @id @default(uuid())
+  userId    String         @map("user_id")
+  type      EmailTokenType
+  tokenHash String         @unique @map("token_hash")
+  expiresAt DateTime       @map("expires_at")
+  usedAt    DateTime?      @map("used_at")
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("email_tokens")
 }
