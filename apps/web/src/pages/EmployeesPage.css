@@ -1,0 +1,170 @@
+/* ===== Thanh tìm kiếm và bộ lọc ===== */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.search-box {
+  position: relative;
+  flex: 1 1 260px;
+  min-width: 200px;
+}
+
+.search-box svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.input,
+.select {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.search-box .input {
+  width: 100%;
+  padding-left: 38px;
+}
+
+.select {
+  flex: 0 1 180px;
+  min-width: 150px;
+}
+
+.input:focus,
+.select:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(51, 112, 255, 0.15);
+}
+
+/* ===== Bảng ===== */
+.table-wrap {
+  overflow-x: auto; /* màn hình nhỏ: bảng cuộn ngang, trang không bị tràn */
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  transition: opacity 0.15s;
+}
+
+.table-wrap.is-loading {
+  opacity: 0.55;
+}
+
+.table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th {
+  padding: 12px 16px;
+  background: #fafbfc;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover {
+  background: #f8f9fb;
+}
+
+.mono {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 13px;
+}
+
+.cell-name {
+  font-weight: 500;
+}
+
+.cell-sub {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* ===== Nhãn trạng thái ===== */
+.status-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-badge--active {
+  background: #e6f7e9;
+  color: #1a7f37;
+}
+
+.status-badge--on_leave {
+  background: #fff4e0;
+  color: #9a6700;
+}
+
+.status-badge--resigned {
+  background: #f2f3f5;
+  color: var(--color-text-muted);
+}
+
+/* ===== Phân trang ===== */
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.pagination-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-outline:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-outline:disabled:hover {
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+/* ===== Trạng thái trống / lỗi ===== */
+.state-action {
+  margin-top: 16px;
+}
+
+.empty-state--error h2 {
+  color: var(--color-danger);
+}

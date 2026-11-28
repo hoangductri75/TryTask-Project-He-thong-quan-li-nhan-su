@@ -1,9 +1,11 @@
 import { Navigate, Route, Routes } from 'react-router';
 import AuthProvider from './auth/AuthProvider';
 import RequireAuth from './components/RequireAuth';
+import RequireRole from './components/RequireRole';
 import AppLayout from './components/layout/AppLayout';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
+import EmployeesPage from './pages/EmployeesPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 function App() {
@@ -17,6 +19,11 @@ function App() {
         <Route element={<RequireAuth />}>
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+
+            {/* Trang chỉ dành cho ADMIN và HR */}
+            <Route element={<RequireRole roles={['ADMIN', 'HR']} />}>
+              <Route path="/employees" element={<EmployeesPage />} />
+            </Route>
           </Route>
         </Route>
 

@@ -37,8 +37,8 @@ export default function LoginPage() {
   return (
     <div className="login-page">
       <form className="login-card" onSubmit={handleSubmit}>
-        <h1>HRM System</h1>
-        <p className="subtitle">Đăng nhập để tiếp tục</p>
+        <h1>Xin chào! Đây là TryTask</h1>
+        <p className="subtitle">Đăng nhập để tiếp tục cùng TryTask</p>
 
         {error && (
           <div className="alert-error" role="alert">

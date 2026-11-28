@@ -20,7 +20,7 @@ export type NavItem = {
 
 export const navItems: NavItem[] = [
   { label: 'Tổng quan', to: '/dashboard', icon: LayoutDashboard, ready: true },
-  { label: 'Nhân viên', to: '/employees', icon: Users, roles: ['ADMIN', 'HR', 'MANAGER'], ready: false },
+  { label: 'Nhân viên', to: '/employees', icon: Users, roles: ['ADMIN', 'HR'], ready: true },
   { label: 'Phòng ban', to: '/departments', icon: Building2, roles: ['ADMIN', 'HR', 'MANAGER'], ready: false },
   { label: 'Chấm công', to: '/attendance', icon: Clock, ready: false },
   { label: 'Nghỉ phép', to: '/leave', icon: CalendarCheck, ready: false },

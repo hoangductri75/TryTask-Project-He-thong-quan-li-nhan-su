@@ -20,6 +20,14 @@ const childDepartments = [
 
 const positionTitles = ['Giám đốc', 'Trưởng phòng', 'Nhân viên', 'Thực tập sinh'];
 
+// Dùng để ghép ra tên nhân viên mẫu
+const lastNames = ['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Vũ', 'Đặng', 'Bùi'];
+const middleNames = ['Văn', 'Thị', 'Minh', 'Quốc', 'Ngọc', 'Thanh'];
+const firstNames = [
+  'An', 'Bình', 'Châu', 'Dũng', 'Hà', 'Hạnh', 'Hùng', 'Lan',
+  'Linh', 'Nam', 'Phúc', 'Quang', 'Sơn', 'Trang', 'Tuấn',
+];
+
 async function main() {
   // upsert: chưa có thì tạo, có rồi thì bỏ qua -> chạy lại nhiều lần vẫn an toàn
   for (const name of rootDepartments) {
@@ -41,11 +49,40 @@ async function main() {
     await prisma.position.upsert({ where: { title }, update: {}, create: { title } });
   }
 
-  const [departments, positions] = await Promise.all([
+  // ===== 30 nhân viên mẫu: NV0001 đến NV0030 =====
+  const departments = await prisma.department.findMany({ orderBy: { name: 'asc' } });
+  const positions = await prisma.position.findMany({ orderBy: { title: 'asc' } });
+
+  for (let i = 1; i <= 30; i++) {
+    const code = `NV${String(i).padStart(4, '0')}`;
+    const month = String((i % 12) + 1).padStart(2, '0');
+    const day = String((i % 27) + 1).padStart(2, '0');
+
+    await prisma.employee.upsert({
+      where: { employeeCode: code },
+      update: {},
+      create: {
+        employeeCode: code,
+        fullName: `${lastNames[i % lastNames.length]} ${middleNames[i % middleNames.length]} ${firstNames[i % firstNames.length]}`,
+        email: `nv${String(i).padStart(4, '0')}@demo.local`,
+        phone: `09${10000000 + i * 137}`,
+        gender: i % 2 === 0 ? 'FEMALE' : 'MALE',
+        hireDate: new Date(`202${(i % 5) + 1}-${month}-${day}T00:00:00.000Z`),
+        status: i % 10 === 0 ? 'ON_LEAVE' : i % 17 === 0 ? 'RESIGNED' : 'ACTIVE',
+        departmentId: departments[i % departments.length]?.id ?? null,
+        positionId: positions[i % positions.length]?.id ?? null,
+      },
+    });
+  }
+
+  const [departmentCount, positionCount, employeeCount] = await Promise.all([
     prisma.department.count(),
     prisma.position.count(),
+    prisma.employee.count(),
   ]);
-  console.log(`Xong. Hien co ${departments} phong ban va ${positions} chuc vu.`);
+  console.log(
+    `Xong. Hien co ${departmentCount} phong ban, ${positionCount} chuc vu, ${employeeCount} nhan vien.`,
+  );
 }
 
 main()
