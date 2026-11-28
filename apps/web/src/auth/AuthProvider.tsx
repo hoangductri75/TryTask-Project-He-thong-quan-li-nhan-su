@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { login, logout, refreshSession } from '../api/auth';
+import { login, loginWithGoogle, logout, refreshSession } from '../api/auth';
 import type { LoginResult } from '../api/auth';
 import { setAccessToken, setSessionListener } from '../api/http';
 import { AuthContext } from './AuthContext';
@@ -47,6 +47,14 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     [applySession],
   );
 
+  const signInWithGoogle = useCallback(
+    async (credential: string) => {
+      const result = await loginWithGoogle(credential);
+      applySession(result);
+    },
+    [applySession],
+  );
+
   const signOut = useCallback(async () => {
     await logout(); // báo Backend thu hồi phiên
     applySession(null);
@@ -58,9 +66,10 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       accessToken: session?.accessToken ?? null,
       checking,
       signIn,
+      signInWithGoogle,
       signOut,
     }),
-    [session, checking, signIn, signOut],
+    [session, checking, signIn, signInWithGoogle, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

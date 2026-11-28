@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import type { FastifyError } from 'fastify';
 import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
@@ -23,12 +24,28 @@ import { notificationRoutes } from './modules/notifications/notifications.routes
 import { salaryRoutes } from './modules/payroll/salary.routes.js';
 import { payrollRoutes } from './modules/payroll/payroll.routes.js';
 
-const app = Fastify({ logger: true });
+const app = Fastify({
+  logger: true,
+  // Môi trường thật: Backend đứng sau Caddy, nên tin địa chỉ IP thật mà Caddy chuyển tiếp
+  // (nếu không, mọi người đều trông như cùng một IP, làm hỏng giới hạn số lần thử và nhật ký)
+  trustProxy: env.NODE_ENV === 'production',
+});
 
-// CORS: chỉ cho phép trang web ở địa chỉ này gọi vào API.
+// Lỗi phía máy chủ (5xx): ghi chi tiết vào log nhưng KHÔNG trả nội dung nội bộ ra ngoài.
+// Lỗi phía người dùng (4xx, ví dụ vượt giới hạn số lần thử): giữ nguyên thông báo.
+app.setErrorHandler((error: FastifyError, request, reply) => {
+  const status = error.statusCode ?? 500;
+  if (status >= 500) {
+    request.log.error({ err: error }, 'Loi may chu');
+    return reply.code(500).send({ message: 'May chu gap su co' });
+  }
+  return reply.code(status).send({ message: error.message });
+});
+
+// CORS: chỉ cho phép trang web ở địa chỉ APP_URL gọi vào API.
 // credentials: true để trình duyệt được phép gửi/nhận cookie.
 await app.register(cors, {
-  origin: 'http://localhost:5173',
+  origin: new URL(env.APP_URL).origin,
   credentials: true,
   methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
 });
