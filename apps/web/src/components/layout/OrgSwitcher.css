@@ -1,0 +1,11 @@
+.org-switcher {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.org-select {
+  max-width: 200px;
+  height: 34px;
+}

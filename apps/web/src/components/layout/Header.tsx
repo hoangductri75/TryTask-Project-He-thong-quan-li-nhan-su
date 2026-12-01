@@ -2,6 +2,7 @@ import { LogOut, Menu } from 'lucide-react';
 import { useAuth } from '../../auth/useAuth';
 import { roleLabels } from '../../config/navigation';
 import NotificationBell from './NotificationBell';
+import OrgSwitcher from './OrgSwitcher';
 
 type Props = {
   onMenuClick: () => void;
@@ -17,6 +18,8 @@ export default function Header({ onMenuClick }: Props) {
       <button className="icon-btn header-menu" onClick={onMenuClick} aria-label="Mở menu">
         <Menu size={20} />
       </button>
+
+      <OrgSwitcher />
 
       <div className="header-spacer" />
 

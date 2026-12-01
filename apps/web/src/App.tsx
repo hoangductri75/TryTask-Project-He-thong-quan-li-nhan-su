@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router';
 import AuthProvider from './auth/AuthProvider';
+import OrgProvider from './org/OrgProvider';
 import RequireAuth from './components/RequireAuth';
 import RequireRole from './components/RequireRole';
 import AppLayout from './components/layout/AppLayout';
@@ -12,6 +13,7 @@ import DashboardPage from './pages/DashboardPage';
 import EmployeesPage from './pages/EmployeesPage';
 import DepartmentsPage from './pages/DepartmentsPage';
 import OrgChartPage from './pages/OrgChartPage';
+import OrganizationPage from './pages/OrganizationPage';
 import MyProfilePage from './pages/MyProfilePage';
 import MyPayslipsPage from './pages/MyPayslipsPage';
 import AttendancePage from './pages/AttendancePage';
@@ -25,50 +27,53 @@ import NotFoundPage from './pages/NotFoundPage';
 function App() {
   return (
     <AuthProvider>
-      <Routes>
-        {/* Trang công khai */}
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <OrgProvider>
+        <Routes>
+          {/* Trang công khai */}
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-        {/* Các trang cần đăng nhập, hiển thị trong khung có sidebar + header */}
-        <Route element={<RequireAuth />}>
-          <Route element={<AppLayout />}>
-            <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/me" element={<MyProfilePage />} />
-            <Route path="/payslips" element={<MyPayslipsPage />} />
-            <Route path="/org-chart" element={<OrgChartPage />} />
-            <Route path="/attendance" element={<AttendancePage />} />
-            <Route path="/leave" element={<LeavePage />} />
-            <Route path="/tasks" element={<TasksPage />} />
+          {/* Các trang cần đăng nhập, hiển thị trong khung có sidebar + header */}
+          <Route element={<RequireAuth />}>
+            <Route element={<AppLayout />}>
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/me" element={<MyProfilePage />} />
+              <Route path="/organization" element={<OrganizationPage />} />
+              <Route path="/payslips" element={<MyPayslipsPage />} />
+              <Route path="/org-chart" element={<OrgChartPage />} />
+              <Route path="/attendance" element={<AttendancePage />} />
+              <Route path="/leave" element={<LeavePage />} />
+              <Route path="/tasks" element={<TasksPage />} />
 
-            {/* Trang chỉ dành cho ADMIN và HR */}
-            <Route element={<RequireRole roles={['ADMIN', 'HR']} />}>
-              <Route path="/employees" element={<EmployeesPage />} />
-              <Route path="/payroll" element={<PayrollPage />} />
-            </Route>
+              {/* Trang chỉ dành cho ADMIN và HR */}
+              <Route element={<RequireRole roles={['ADMIN', 'HR']} />}>
+                <Route path="/employees" element={<EmployeesPage />} />
+                <Route path="/payroll" element={<PayrollPage />} />
+              </Route>
 
-            {/* Phòng ban và duyệt đơn: Quản lý, HR, ADMIN */}
-            <Route element={<RequireRole roles={['ADMIN', 'HR', 'MANAGER']} />}>
-              <Route path="/departments" element={<DepartmentsPage />} />
-              <Route path="/approvals" element={<ApprovalsPage />} />
-            </Route>
+              {/* Phòng ban và duyệt đơn: Quản lý, HR, ADMIN */}
+              <Route element={<RequireRole roles={['ADMIN', 'HR', 'MANAGER']} />}>
+                <Route path="/departments" element={<DepartmentsPage />} />
+                <Route path="/approvals" element={<ApprovalsPage />} />
+              </Route>
 
-            {/* Nhật ký thao tác: chỉ ADMIN */}
-            <Route element={<RequireRole roles={['ADMIN']} />}>
-              <Route path="/audit" element={<AuditLogPage />} />
+              {/* Nhật ký thao tác: chỉ ADMIN */}
+              <Route element={<RequireRole roles={['ADMIN']} />}>
+                <Route path="/audit" element={<AuditLogPage />} />
+              </Route>
             </Route>
           </Route>
-        </Route>
 
-        {/* Địa chỉ gốc "/" chuyển sang /dashboard */}
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          {/* Địa chỉ gốc "/" chuyển sang /dashboard */}
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
 
-        {/* Mọi địa chỉ khác */}
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+          {/* Mọi địa chỉ khác */}
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </OrgProvider>
     </AuthProvider>
   );
 }

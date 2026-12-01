@@ -1,0 +1,29 @@
+.modal.role-modal {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.perm-group {
+  margin-bottom: 14px;
+}
+
+.perm-group h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.perm-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+
+.perm-item input {
+  width: 16px;
+  height: 16px;
+}
+
+.perm-item--locked {
+  color: var(--color-text-muted);
+}

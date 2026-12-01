@@ -1,4 +1,5 @@
 import {
+  Briefcase,
   Building2,
   CalendarCheck,
   ClipboardCheck,
@@ -26,6 +27,7 @@ export type NavItem = {
 export const navItems: NavItem[] = [
   { label: 'Tổng quan', to: '/dashboard', icon: LayoutDashboard, ready: true },
   { label: 'Hồ sơ của tôi', to: '/me', icon: User, ready: true },
+  { label: 'Tổ chức', to: '/organization', icon: Briefcase, ready: true },
   { label: 'Phiếu lương của tôi', to: '/payslips', icon: Receipt, ready: true },
   { label: 'Nhân viên', to: '/employees', icon: Users, roles: ['ADMIN', 'HR'], ready: true },
   { label: 'Phòng ban', to: '/departments', icon: Building2, roles: ['ADMIN', 'HR', 'MANAGER'], ready: true },
