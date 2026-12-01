@@ -49,6 +49,7 @@ model User {
   employee       Employee?
   refreshTokens  RefreshToken[]
   emailTokens    EmailToken[]
+  memberships    Membership[]
   leaveDecisions LeaveRequest[] @relation("LeaveDecider")
   createdTasks   Task[]         @relation("TaskCreator")
   taskComments   TaskComment[]
@@ -397,4 +398,55 @@ model EmailToken {
 
   @@index([userId, type])
   @@map("email_tokens")
+}
+// ===== Tổ chức, vai trò tùy chỉnh, thành viên =====
+// Vai trò do từng tổ chức tạo; "permissions" là danh sách khóa quyền (kiểm tra trong mã nguồn).
+// Vai trò chủ sở hữu (isOwner) luôn có mọi quyền.
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  roles       OrgRole[]
+  memberships Membership[]
+
+  @@map("organizations")
+}
+
+model OrgRole {
+  id          String   @id @default(uuid())
+  orgId       String   @map("org_id")
+  name        String
+  description String?
+  permissions String[] @default([])
+  isOwner     Boolean  @default(false) @map("is_owner")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  memberships Membership[]
+
+  @@unique([orgId, name])
+  @@map("org_roles")
+}
+
+model Membership {
+  id          String   @id @default(uuid())
+  orgId       String   @map("org_id")
+  userId      String   @map("user_id")
+  roleId      String   @map("role_id")
+  displayName String?  @map("display_name")
+  workEmail   String?  @map("work_email")
+  workPhone   String?  @map("work_phone")
+  joinedAt    DateTime @default(now()) @map("joined_at")
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  role OrgRole      @relation(fields: [roleId], references: [id])
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId])
+  @@index([userId])
+  @@index([roleId])
+  @@map("memberships")
 }
