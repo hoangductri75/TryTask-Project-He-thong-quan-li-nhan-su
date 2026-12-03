@@ -2,6 +2,7 @@ import { companyDateString } from '../../config/time.js';
 import { prisma } from '../../lib/prisma.js';
 import { isWeekday, weekdaysBetween } from '../payroll/payroll-calc.js';
 import { normalize } from './nlu.js';
+import { formatDue, listOpenTasks, priorityLabel, statusLabel } from './tasks-data.js';
 
 // Quy định đã chọn: 12 ngày phép năm, chỉ tính thứ Hai đến thứ Sáu
 const ANNUAL_DAYS = 12;
@@ -11,6 +12,21 @@ const WEEKDAY_NAMES = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Th
 // Chỉ gửi số liệu khi câu hỏi thật sự liên quan (tối thiểu hóa dữ liệu gửi đi)
 const LEAVE_WORDS = ['nghi', 'phep', 'du lich', 'nghi ngoi', 'nghi phep', 'nghi le', 'nghi tet'];
 const ATTENDANCE_WORDS = ['cham cong', 'di muon', 've som', 'vao ca', 'ra ca'];
+const TASK_WORDS = [
+  'cong viec',
+  'viec cua toi',
+  'viec nao',
+  'viec phai lam',
+  'task',
+  'tasks',
+  'han chot',
+  'deadline',
+  'qua han',
+  'duoc giao',
+  'giao viec',
+  'uu tien',
+  'nhiem vu',
+];
 
 function formatDate(date: Date): string {
   const [year, month, day] = date.toISOString().slice(0, 10).split('-');
@@ -35,7 +51,7 @@ export type AiContext = {
   personal: boolean; // có kèm số liệu của người hỏi hay không
 };
 
-// Không gửi: tên, email, mã nhân viên, giờ chấm công chính xác, lý do nghỉ, loại nghỉ ốm, lương
+// Không gửi: tên, email, mã nhân viên, giờ chấm công chính xác, lý do nghỉ, loại nghỉ ốm, lương, mô tả hay bình luận công việc
 export async function buildContext(userId: string, message: string): Promise<AiContext> {
   const today = companyDateString();
   const todayDate = new Date(`${today}T00:00:00.000Z`);
@@ -46,7 +62,8 @@ export async function buildContext(userId: string, message: string): Promise<AiC
   const text = ` ${normalize(message)} `;
   const needLeave = mentions(text, LEAVE_WORDS);
   const needAttendance = mentions(text, ATTENDANCE_WORDS);
-  if (!needLeave && !needAttendance) return { text: lines.join('\n'), personal: false };
+  const needTasks = mentions(text, TASK_WORDS);
+  if (!needLeave && !needAttendance && !needTasks) return { text: lines.join('\n'), personal: false };
 
   // Hồ sơ luôn lấy từ TÀI KHOẢN ĐANG ĐĂNG NHẬP
   const employee = await prisma.employee.findUnique({ where: { userId }, select: { id: true } });
@@ -111,6 +128,29 @@ export async function buildContext(userId: string, message: string): Promise<AiC
     else if (checkIn && checkOut) lines.push('Chấm công hôm nay: đã vào ca và đã ra ca.');
     else if (checkIn) lines.push('Chấm công hôm nay: đã vào ca, chưa ra ca.');
     else lines.push('Chấm công hôm nay: chưa chấm công.');
+  }
+
+  if (needTasks) {
+    try {
+      const tasks = await listOpenTasks(employee.id);
+      if (tasks === null) {
+        lines.push('Công việc: chưa tra cứu được danh sách công việc.');
+      } else if (tasks.length === 0) {
+        lines.push('Công việc đang mở được giao cho người dùng: không có.');
+      } else {
+        lines.push(`Công việc đang mở được giao cho người dùng (tối đa 8, sắp theo hạn):`);
+        tasks.forEach((t, index) => {
+          const overdue = t.due !== null && t.due.getTime() < todayDate.getTime();
+          const priority = priorityLabel(t.priority);
+          lines.push(
+            `${index + 1}) ${String(t.title).slice(0, 80)} | trạng thái: ${statusLabel(t.status)}${priority ? ` | ưu tiên: ${priority}` : ''} | hạn: ${formatDue(t.due)}${overdue ? ' (QUÁ HẠN)' : ''}`,
+          );
+        });
+      }
+    } catch (err) {
+      console.error('Loi lay cong viec cho tro ly:', err instanceof Error ? err.message : err);
+      lines.push('Công việc: chưa tra cứu được danh sách công việc.');
+    }
   }
 
   return { text: lines.join('\n'), personal: true };

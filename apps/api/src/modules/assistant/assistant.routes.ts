@@ -8,9 +8,10 @@ import { authenticate } from '../../middlewares/auth.js';
 import { aiEnabled, askAi, looksSensitive } from './ai.js';
 import { buildContext } from './context.js';
 import type { AiContext } from './context.js';
-import { FALLBACK, KNOWLEDGE, NO_PROFILE, TASKS_PLACEHOLDER } from './knowledge.js';
+import { FALLBACK, KNOWLEDGE, NO_PROFILE } from './knowledge.js';
 import { answerAttendanceToday, answerLeaveBalance, answerMyLeaveRequests } from './lookups.js';
 import { detectIntent } from './nlu.js';
+import { answerMyTasks } from './tasks-data.js';
 import { DEFAULT_SUGGESTIONS } from './types.js';
 import type { Answer } from './types.js';
 
@@ -20,7 +21,7 @@ const AI_NOTE =
   '(Trả lời do AI tạo, có thể chưa chính xác. Câu hỏi tự do được gửi tới dịch vụ AI của Google; vui lòng không nhập thông tin cá nhân.)';
 
 const AI_NOTE_WITH_DATA =
-  '(Trả lời do AI tạo, có thể chưa chính xác. Câu hỏi của bạn, kèm số liệu ngày phép hoặc chấm công tối thiểu của riêng bạn (không kèm tên hay mã nhân viên), được gửi tới dịch vụ AI của Google.)';
+  '(Trả lời do AI tạo, có thể chưa chính xác. Câu hỏi của bạn, kèm số liệu ngày phép, chấm công hoặc công việc tối thiểu của riêng bạn (không kèm tên hay mã nhân viên), được gửi tới dịch vụ AI của Google.)';
 
 const SENSITIVE_ANSWER: Answer = {
   reply:
@@ -87,8 +88,13 @@ async function answerQuestion(userId: string, message: string, log: Logger): Pro
       return answerAttendanceToday(employee.id);
     case 'my_leave_requests':
       return answerMyLeaveRequests(employee.id);
-    case 'tasks':
-      return TASKS_PLACEHOLDER;
+    case 'tasks': {
+      // Luôn có danh sách cố định làm phương án dự phòng; nếu bật AI thì AI tư vấn dựa trên danh sách thật
+      const list = await answerMyTasks(employee.id);
+      if (!aiEnabled() || !env.ASSISTANT_SHARE_CONTEXT) return list;
+      const viaAi = await answerFreeText(userId, message, log);
+      return viaAi === FALLBACK || viaAi === LIMITED_ANSWER ? list : viaAi;
+    }
     default:
       return FALLBACK;
   }
