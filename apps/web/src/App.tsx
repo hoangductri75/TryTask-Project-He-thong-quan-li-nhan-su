@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import AuthProvider from './auth/AuthProvider';
 import RequireAuth from './components/RequireAuth';
 import RequireRole from './components/RequireRole';
+import AssistantWidget from './components/AssistantWidget';
 import AppLayout from './components/layout/AppLayout';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
@@ -69,6 +70,9 @@ function App() {
         {/* Mọi địa chỉ khác */}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
+
+      {/* Khung chat nổi, chỉ hiện khi đã đăng nhập */}
+      <AssistantWidget />
     </AuthProvider>
   );
 }

@@ -23,11 +23,11 @@ import { taskRoutes } from './modules/tasks/tasks.routes.js';
 import { notificationRoutes } from './modules/notifications/notifications.routes.js';
 import { salaryRoutes } from './modules/payroll/salary.routes.js';
 import { payrollRoutes } from './modules/payroll/payroll.routes.js';
+import { assistantRoutes } from './modules/assistant/assistant.routes.js';
 
 const app = Fastify({
   logger: true,
   // Môi trường thật: Backend đứng sau Caddy, nên tin địa chỉ IP thật mà Caddy chuyển tiếp
-  // (nếu không, mọi người đều trông như cùng một IP, làm hỏng giới hạn số lần thử và nhật ký)
   trustProxy: env.NODE_ENV === 'production',
 });
 
@@ -43,7 +43,6 @@ app.setErrorHandler((error: FastifyError, request, reply) => {
 });
 
 // CORS: chỉ cho phép trang web ở địa chỉ APP_URL gọi vào API.
-// credentials: true để trình duyệt được phép gửi/nhận cookie.
 await app.register(cors, {
   origin: new URL(env.APP_URL).origin,
   credentials: true,
@@ -83,6 +82,7 @@ await app.register(taskRoutes);
 await app.register(notificationRoutes);
 await app.register(salaryRoutes);
 await app.register(payrollRoutes);
+await app.register(assistantRoutes); // trợ lý ảo
 
 const start = async () => {
   try {
