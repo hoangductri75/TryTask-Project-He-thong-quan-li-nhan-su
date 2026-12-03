@@ -12,10 +12,12 @@ type Layout = {
   status: string;
   priority: string | null;
   due: string | null;
+  names: string[];
 };
 
 // Chỉ cho phép tên bảng và tên cột an toàn (chữ thường, số, gạch dưới) vào câu truy vấn
 const SAFE_NAME = /^[a-z_][a-z0-9_]*$/;
+const CLOSED = "('DONE', 'COMPLETED', 'CANCELLED', 'CLOSED')";
 let layoutCache: Layout | null = null;
 
 // Dò tên bảng và tên cột của công việc từ chính cơ sở dữ liệu
@@ -48,6 +50,7 @@ async function discoverLayout(): Promise<Layout | null> {
     status,
     priority: pick(['priority']),
     due: pick(['due_date', 'due_at', 'deadline'], /due/),
+    names,
   };
   return layoutCache;
 }
@@ -62,10 +65,44 @@ export async function listOpenTasks(employeeId: string): Promise<OpenTask[] | nu
   const sql =
     `SELECT "${layout.title}"::text AS title, "${layout.status}"::text AS status, ${priority} AS priority, ${due} AS due ` +
     `FROM "${layout.table}" ` +
-    `WHERE "${layout.assignee}"::text = $1 AND "${layout.status}"::text NOT IN ('DONE', 'COMPLETED', 'CANCELLED', 'CLOSED') ` +
+    `WHERE "${layout.assignee}"::text = $1 AND "${layout.status}"::text NOT IN ${CLOSED} ` +
     `ORDER BY due ASC NULLS LAST LIMIT 8`;
 
   return prisma.$queryRawUnsafe<OpenTask[]>(sql, employeeId);
+}
+
+type Creator = { title: string; creator: string | null };
+
+// Người giao (người tạo) các việc đang mở của chính nhân viên này. null nếu không dò được cột.
+export async function listTaskCreators(employeeId: string): Promise<Creator[] | null> {
+  const layout = await discoverLayout();
+  if (!layout) return null;
+
+  const creatorCol =
+    ['created_by_id', 'creator_id', 'created_by', 'creator_employee_id'].find((n) => layout.names.includes(n)) ??
+    layout.names.find((n) => /^creat\w*_id$/.test(n)) ??
+    null;
+  if (!creatorCol) return null;
+
+  const empCols = await prisma.$queryRaw<{ column_name: string }[]>`
+    SELECT column_name FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'employees'`;
+  const empNames = empCols.map((r) => r.column_name).filter((n) => SAFE_NAME.test(n));
+  const nameCol = ['full_name', 'name'].find((n) => empNames.includes(n));
+  if (!nameCol) return null;
+
+  const join = empNames.includes('user_id')
+    ? `(e."id"::text = t."${creatorCol}"::text OR e."user_id"::text = t."${creatorCol}"::text)`
+    : `e."id"::text = t."${creatorCol}"::text`;
+  const order = layout.due ? `t."${layout.due}" ASC NULLS LAST` : `t."${layout.title}"`;
+
+  const sql =
+    `SELECT t."${layout.title}"::text AS title, e."${nameCol}"::text AS creator ` +
+    `FROM "${layout.table}" t LEFT JOIN "employees" e ON ${join} ` +
+    `WHERE t."${layout.assignee}"::text = $1 AND t."${layout.status}"::text NOT IN ${CLOSED} ` +
+    `ORDER BY ${order} LIMIT 8`;
+
+  return prisma.$queryRawUnsafe<Creator[]>(sql, employeeId);
 }
 
 export function statusLabel(status: string): string {
@@ -133,6 +170,36 @@ export async function answerMyTasks(employeeId: string): Promise<Answer> {
 
   return {
     reply: [`Bạn có ${tasks.length} công việc đang mở (sắp theo hạn, tối đa 8):`, ...lines].join('\n'),
+    action,
+    suggestions: DEFAULT_SUGGESTIONS,
+  };
+}
+
+// Câu trả lời cố định về NGƯỜI GIAO việc (không gửi tên cho dịch vụ AI)
+export async function answerTaskAssigners(employeeId: string): Promise<Answer> {
+  const action = { label: 'Mở trang Công việc', to: '/tasks' };
+
+  let rows: Creator[] | null = null;
+  try {
+    rows = await listTaskCreators(employeeId);
+  } catch (err) {
+    console.error('Loi tra cuu nguoi giao viec:', err instanceof Error ? err.message : err);
+  }
+
+  if (rows === null) {
+    return {
+      reply: 'Mình chưa tra được người giao việc lúc này. Bạn mở mục Công việc, bấm vào từng việc để xem người giao nhé.',
+      action,
+      suggestions: DEFAULT_SUGGESTIONS,
+    };
+  }
+  if (rows.length === 0) {
+    return { reply: 'Hiện bạn không có công việc nào đang mở được giao cho bạn.', action, suggestions: DEFAULT_SUGGESTIONS };
+  }
+
+  const lines = rows.map((r) => `• ${r.title}: ${r.creator ? `do ${r.creator} giao` : 'chưa rõ người giao'}`);
+  return {
+    reply: ['Người giao các việc đang mở của bạn:', ...lines].join('\n'),
     action,
     suggestions: DEFAULT_SUGGESTIONS,
   };
