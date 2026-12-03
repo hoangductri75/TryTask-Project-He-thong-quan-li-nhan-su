@@ -9,6 +9,7 @@ import { aiEnabled, askAi, looksSensitive } from './ai.js';
 import { buildContext } from './context.js';
 import type { AiContext } from './context.js';
 import { FALLBACK, KNOWLEDGE, NO_PROFILE } from './knowledge.js';
+import { handleDraftReply, handleLeaveMessage } from './leave-flow.js';
 import { answerAttendanceToday, answerLeaveBalance, answerMyLeaveRequests } from './lookups.js';
 import { getHistory, remember } from './memory.js';
 import { detectIntent, normalize } from './nlu.js';
@@ -105,6 +106,16 @@ async function resolveAnswer(
 ): Promise<Resolved> {
   const plain = normalize(message);
   const howto = HOWTO_WORDS.some((k) => ` ${plain} `.includes(` ${k} `));
+
+  // "Xác nhận" hoặc "Hủy" cho bản nháp đơn nghỉ đang có
+  const draftReply = await handleDraftReply(app, userId, authorization, message, log);
+  if (draftReply) return { answer: draftReply, keep: false };
+
+  // Xin nghỉ hoặc tính trước ngày nghỉ (đọc ngày bằng mã, không qua AI)
+  if (!howto) {
+    const leaveAnswer = await handleLeaveMessage(userId, message);
+    if (leaveAnswer) return { answer: leaveAnswer, keep: false };
+  }
 
   // Các câu tra dữ liệu cá nhân bằng kịch bản (không gửi cho AI, không đưa vào bộ nhớ hội thoại)
   if (!howto && (ASSIGNER_PATTERN.test(plain) || WORK_PATTERN.test(plain))) {

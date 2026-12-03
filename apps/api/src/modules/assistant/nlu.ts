@@ -87,6 +87,8 @@ const RULES: Rule[] = [
       deadline: 3,
       'viec nao': 2,
       'viec phai lam': 3,
+      'viec gi': 3,
+      'co viec': 2,
       task: 2,
     },
   },

@@ -29,6 +29,8 @@ const TASK_WORDS = [
   'giao viec',
   'uu tien',
   'nhiem vu',
+  'viec gi',
+  'co viec',
 ];
 const PROFILE_WORDS = [
   'phong ban',
@@ -195,3 +197,4 @@ export async function buildContext(userId: string, message: string, extra: strin
 
   return { text: lines.join('\n'), personal: true };
 }
+

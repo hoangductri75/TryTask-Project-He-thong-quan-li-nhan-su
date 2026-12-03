@@ -35,6 +35,11 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  // Cho phép trợ lý GỬI ĐƠN NGHỈ PHÉP thay người dùng sau khi họ gõ "Xác nhận". Mặc định TẮT.
+  ASSISTANT_CAN_SUBMIT_LEAVE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 const parsed = envSchema.safeParse(process.env);
