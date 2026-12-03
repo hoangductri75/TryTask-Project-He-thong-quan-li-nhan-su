@@ -2,7 +2,9 @@ import { companyDateString } from '../../config/time.js';
 import { prisma } from '../../lib/prisma.js';
 import { isWeekday, weekdaysBetween } from '../payroll/payroll-calc.js';
 import { normalize } from './nlu.js';
+import { getProfile, profileContextLines } from './profile-data.js';
 import { formatDue, listOpenTasks, priorityLabel, statusLabel } from './tasks-data.js';
+import { getMonthWork, workContextLines } from './work-data.js';
 
 // Quy định đã chọn: 12 ngày phép năm, chỉ tính thứ Hai đến thứ Sáu
 const ANNUAL_DAYS = 12;
@@ -12,6 +14,7 @@ const WEEKDAY_NAMES = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Th
 // Chỉ gửi số liệu khi câu hỏi thật sự liên quan (tối thiểu hóa dữ liệu gửi đi)
 const LEAVE_WORDS = ['nghi', 'phep', 'du lich', 'nghi ngoi', 'nghi phep', 'nghi le', 'nghi tet'];
 const ATTENDANCE_WORDS = ['cham cong', 'di muon', 've som', 'vao ca', 'ra ca'];
+const WORK_WORDS = ['so cong', 'may cong', 'bao nhieu cong', 'du cong', 'ngay cong', 'cong thang', 'di lam', 'thieu cong'];
 const TASK_WORDS = [
   'cong viec',
   'viec cua toi',
@@ -26,6 +29,19 @@ const TASK_WORDS = [
   'giao viec',
   'uu tien',
   'nhiem vu',
+];
+const PROFILE_WORDS = [
+  'phong ban',
+  'chuc vu',
+  'vao lam',
+  'tham nien',
+  'thang chuc',
+  'thang tien',
+  'thu viec',
+  'nghi viec',
+  'chuyen phong',
+  'lo trinh',
+  'su nghiep',
 ];
 
 function formatDate(date: Date): string {
@@ -51,8 +67,9 @@ export type AiContext = {
   personal: boolean; // có kèm số liệu của người hỏi hay không
 };
 
-// Không gửi: tên, email, mã nhân viên, giờ chấm công chính xác, lý do nghỉ, loại nghỉ ốm, lương, mô tả hay bình luận công việc
-export async function buildContext(userId: string, message: string): Promise<AiContext> {
+// Không gửi: tên, email, số điện thoại, mã nhân viên, giờ chấm công chính xác, lý do nghỉ, loại nghỉ ốm,
+// mô tả hay bình luận công việc. Số liệu lương chỉ được gửi khi nơi gọi truyền vào "extra" (đã kiểm tra công tắc).
+export async function buildContext(userId: string, message: string, extra: string[] = []): Promise<AiContext> {
   const today = companyDateString();
   const todayDate = new Date(`${today}T00:00:00.000Z`);
   const lines: string[] = [
@@ -62,8 +79,12 @@ export async function buildContext(userId: string, message: string): Promise<AiC
   const text = ` ${normalize(message)} `;
   const needLeave = mentions(text, LEAVE_WORDS);
   const needAttendance = mentions(text, ATTENDANCE_WORDS);
+  const needWork = mentions(text, WORK_WORDS);
   const needTasks = mentions(text, TASK_WORDS);
-  if (!needLeave && !needAttendance && !needTasks) return { text: lines.join('\n'), personal: false };
+  const needProfile = mentions(text, PROFILE_WORDS) || extra.length > 0;
+  if (!needLeave && !needAttendance && !needWork && !needTasks && !needProfile && extra.length === 0) {
+    return { text: lines.join('\n'), personal: false };
+  }
 
   // Hồ sơ luôn lấy từ TÀI KHOẢN ĐANG ĐĂNG NHẬP
   const employee = await prisma.employee.findUnique({ where: { userId }, select: { id: true } });
@@ -130,6 +151,14 @@ export async function buildContext(userId: string, message: string): Promise<AiC
     else lines.push('Chấm công hôm nay: chưa chấm công.');
   }
 
+  if (needWork) {
+    try {
+      lines.push(...workContextLines(await getMonthWork(employee.id)));
+    } catch (err) {
+      console.error('Loi lay so cong cho tro ly:', err instanceof Error ? err.message : err);
+    }
+  }
+
   if (needTasks) {
     try {
       const tasks = await listOpenTasks(employee.id);
@@ -138,7 +167,7 @@ export async function buildContext(userId: string, message: string): Promise<AiC
       } else if (tasks.length === 0) {
         lines.push('Công việc đang mở được giao cho người dùng: không có.');
       } else {
-        lines.push(`Công việc đang mở được giao cho người dùng (tối đa 8, sắp theo hạn):`);
+        lines.push('Công việc đang mở được giao cho người dùng (tối đa 8, sắp theo hạn):');
         tasks.forEach((t, index) => {
           const overdue = t.due !== null && t.due.getTime() < todayDate.getTime();
           const priority = priorityLabel(t.priority);
@@ -152,6 +181,17 @@ export async function buildContext(userId: string, message: string): Promise<AiC
       lines.push('Công việc: chưa tra cứu được danh sách công việc.');
     }
   }
+
+  if (needProfile) {
+    try {
+      const profile = await getProfile(userId);
+      if (profile) lines.push(...profileContextLines(profile));
+    } catch (err) {
+      console.error('Loi lay ho so cho tro ly:', err instanceof Error ? err.message : err);
+    }
+  }
+
+  if (extra.length > 0) lines.push(...extra);
 
   return { text: lines.join('\n'), personal: true };
 }
