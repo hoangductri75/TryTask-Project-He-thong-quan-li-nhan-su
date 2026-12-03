@@ -25,6 +25,11 @@ const envSchema = z.object({
     .default('gemini-flash-lite-latest,gemini-3.1-flash-lite,gemini-2.5-flash-lite'),
   // Trần số câu hỏi AI mỗi ngày cho cả hệ thống (0 = tắt)
   ASSISTANT_DAILY_LIMIT: z.coerce.number().int().min(0).max(5000).default(200),
+  // Cho phép gửi kèm số liệu tối thiểu của CHÍNH người hỏi (ngày phép, chấm công) cho AI. Mặc định TẮT.
+  ASSISTANT_SHARE_CONTEXT: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 const parsed = envSchema.safeParse(process.env);

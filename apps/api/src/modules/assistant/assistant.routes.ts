@@ -1,10 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import '@fastify/jwt';
 import { z } from 'zod';
+import { env } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
 import { authenticate } from '../../middlewares/auth.js';
 import { aiEnabled, askAi, looksSensitive } from './ai.js';
+import { buildContext } from './context.js';
+import type { AiContext } from './context.js';
 import { FALLBACK, KNOWLEDGE, NO_PROFILE, TASKS_PLACEHOLDER } from './knowledge.js';
 import { answerAttendanceToday, answerLeaveBalance, answerMyLeaveRequests } from './lookups.js';
 import { detectIntent } from './nlu.js';
@@ -15,6 +18,9 @@ const askSchema = z.object({ message: z.string().trim().min(1).max(300) });
 
 const AI_NOTE =
   '(Trả lời do AI tạo, có thể chưa chính xác. Câu hỏi tự do được gửi tới dịch vụ AI của Google; vui lòng không nhập thông tin cá nhân.)';
+
+const AI_NOTE_WITH_DATA =
+  '(Trả lời do AI tạo, có thể chưa chính xác. Câu hỏi của bạn, kèm số liệu ngày phép hoặc chấm công tối thiểu của riêng bạn (không kèm tên hay mã nhân viên), được gửi tới dịch vụ AI của Google.)';
 
 const SENSITIVE_ANSWER: Answer = {
   reply:
@@ -29,15 +35,26 @@ const LIMITED_ANSWER: Answer = {
 
 type Logger = FastifyInstance['log'];
 
-// Câu hỏi tự do: chỉ gửi nội dung câu hỏi (không kèm tên, mã nhân viên hay dữ liệu nào) cho AI
+// Câu hỏi tự do: gửi nội dung câu hỏi cho AI, kèm (nếu bật) số liệu tối thiểu của chính người hỏi
 async function answerFreeText(userId: string, message: string, log: Logger): Promise<Answer> {
   if (!aiEnabled()) return FALLBACK;
   if (looksSensitive(message)) return SENSITIVE_ANSWER;
 
+  let context: AiContext = { text: '', personal: false };
+  if (env.ASSISTANT_SHARE_CONTEXT) {
+    try {
+      context = await buildContext(userId, message);
+    } catch (err) {
+      // Không lấy được số liệu thì vẫn hỏi AI như bình thường (không kèm số liệu)
+      log.error({ err }, 'Loi lay so lieu cho tro ly');
+    }
+  }
+
   try {
-    const result = await askAi(userId, message);
+    const result = await askAi(userId, message, context.text);
     if (result.status === 'ok') {
-      return { reply: `${result.text}\n\n${AI_NOTE}`, suggestions: DEFAULT_SUGGESTIONS };
+      const note = context.personal ? AI_NOTE_WITH_DATA : AI_NOTE;
+      return { reply: `${result.text}\n\n${note}`, suggestions: DEFAULT_SUGGESTIONS };
     }
     if (result.status === 'limited') return LIMITED_ANSWER;
     return FALLBACK;
