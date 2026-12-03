@@ -4,16 +4,53 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
 import { authenticate } from '../../middlewares/auth.js';
+import { aiEnabled, askAi, looksSensitive } from './ai.js';
 import { FALLBACK, KNOWLEDGE, NO_PROFILE, TASKS_PLACEHOLDER } from './knowledge.js';
 import { answerAttendanceToday, answerLeaveBalance, answerMyLeaveRequests } from './lookups.js';
 import { detectIntent } from './nlu.js';
+import { DEFAULT_SUGGESTIONS } from './types.js';
 import type { Answer } from './types.js';
 
 const askSchema = z.object({ message: z.string().trim().min(1).max(300) });
 
-async function answerQuestion(userId: string, message: string): Promise<Answer> {
+const AI_NOTE =
+  '(Trả lời do AI tạo, có thể chưa chính xác. Câu hỏi tự do được gửi tới dịch vụ AI của Google; vui lòng không nhập thông tin cá nhân.)';
+
+const SENSITIVE_ANSWER: Answer = {
+  reply:
+    'Câu hỏi của bạn có vẻ chứa thông tin cá nhân hoặc nhạy cảm (email, số điện thoại, dãy số dài hoặc mật khẩu). Để an toàn, mình không xử lý câu này. Bạn vui lòng đừng nhập thông tin đó vào đây nhé.',
+  suggestions: DEFAULT_SUGGESTIONS,
+};
+
+const LIMITED_ANSWER: Answer = {
+  reply: 'Bạn đã hỏi khá nhiều câu tự do trong thời gian ngắn. Vui lòng thử lại sau ít phút, hoặc dùng các câu gợi ý bên dưới.',
+  suggestions: DEFAULT_SUGGESTIONS,
+};
+
+type Logger = FastifyInstance['log'];
+
+// Câu hỏi tự do: chỉ gửi nội dung câu hỏi (không kèm tên, mã nhân viên hay dữ liệu nào) cho AI
+async function answerFreeText(userId: string, message: string, log: Logger): Promise<Answer> {
+  if (!aiEnabled()) return FALLBACK;
+  if (looksSensitive(message)) return SENSITIVE_ANSWER;
+
+  try {
+    const result = await askAi(userId, message);
+    if (result.status === 'ok') {
+      return { reply: `${result.text}\n\n${AI_NOTE}`, suggestions: DEFAULT_SUGGESTIONS };
+    }
+    if (result.status === 'limited') return LIMITED_ANSWER;
+    return FALLBACK;
+  } catch (err) {
+    // Lỗi mạng, hết hạn mức hoặc khóa sai: ghi log (không có nội dung câu hỏi) rồi quay về câu "chưa hiểu"
+    log.error({ err }, 'Loi goi AI cho tro ly');
+    return FALLBACK;
+  }
+}
+
+async function answerQuestion(userId: string, message: string, log: Logger): Promise<Answer> {
   const intent = detectIntent(message);
-  if (!intent) return FALLBACK;
+  if (!intent) return answerFreeText(userId, message, log);
 
   // Hướng dẫn và giao tiếp: không cần dữ liệu cá nhân
   const fixed = KNOWLEDGE[intent];
@@ -54,7 +91,7 @@ export async function assistantRoutes(app: FastifyInstance) {
       if (!parsed.success) {
         return reply.code(400).send(formatIssues(parsed.error));
       }
-      return answerQuestion(request.user.sub, parsed.data.message);
+      return answerQuestion(request.user.sub, parsed.data.message, request.log);
     },
   );
 }

@@ -157,10 +157,6 @@ function AssistantChat() {
               <Send size={18} />
             </button>
           </form>
-
-          <div className="assistant-note">
-            Trợ lý theo kịch bản, chỉ trả lời các nội dung được hỗ trợ. Dữ liệu cá nhân chỉ của riêng bạn.
-          </div>
         </section>
       )}
     </>
@@ -173,3 +169,4 @@ export default function AssistantWidget() {
   if (!user) return null;
   return <AssistantChat key={user.id} />;
 }
+

@@ -17,6 +17,14 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   MAIL_FROM: z.string().optional(),
+  // Trợ lý AI cho câu hỏi tự do (Gemini). Để trống khóa thì tính năng AI TẮT (trợ lý chỉ chạy theo kịch bản)
+  GEMINI_API_KEY: z.string().optional(),
+  // Danh sách mô hình thử lần lượt (cách nhau dấu phẩy); mô hình đầu bận thì thử mô hình sau
+  GEMINI_MODELS: z
+    .string()
+    .default('gemini-flash-lite-latest,gemini-3.1-flash-lite,gemini-2.5-flash-lite'),
+  // Trần số câu hỏi AI mỗi ngày cho cả hệ thống (0 = tắt)
+  ASSISTANT_DAILY_LIMIT: z.coerce.number().int().min(0).max(5000).default(200),
 });
 
 const parsed = envSchema.safeParse(process.env);
