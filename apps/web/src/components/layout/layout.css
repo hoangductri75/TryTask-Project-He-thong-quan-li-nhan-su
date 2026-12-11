@@ -300,3 +300,12 @@
     padding: 24px;
   }
 }
+/* ===== Logo thật trên sidebar ===== */
+.sidebar-logo {
+  display: block;
+  width: 32px;
+  height: 32px;
+  border-radius: 0;
+  background: none;
+  object-fit: contain;
+}

@@ -36,6 +36,11 @@ body {
   display: grid;
   place-items: center;
   padding: 16px;
+  background-color: #0f172a; /* màu dự phòng khi ảnh chưa tải xong */
+  background-image: url('/login-bg.png');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 
 .login-card {
@@ -156,4 +161,13 @@ body {
   display: grid;
   place-items: center;
   color: var(--color-text-muted);
+}
+/* ===== Logo trên các trang đăng nhập, đăng ký ===== */
+.login-card::before {
+  content: '';
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 16px;
+  background: url('/logo.png') center / contain no-repeat;
 }
