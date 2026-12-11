@@ -162,6 +162,11 @@ body {
   place-items: center;
   color: var(--color-text-muted);
 }
+/* Anh nen dang nhap */
+.login-page {
+  background: #0f172a url('/login-bg.png') center / cover no-repeat !important;
+}
+
 /* ===== Logo trên các trang đăng nhập, đăng ký ===== */
 .login-card::before {
   content: '';

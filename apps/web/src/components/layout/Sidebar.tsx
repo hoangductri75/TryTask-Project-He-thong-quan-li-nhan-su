@@ -8,6 +8,11 @@ type Props = {
   onClose: () => void;
 };
 
+type NavItem = (typeof navItems)[number];
+
+// Các mục của cá nhân: ai cũng dùng được, kể cả quản lý hay ADMIN
+const personalPaths = ['/me', '/payslips', '/attendance', '/leave', '/tasks'];
+
 export default function Sidebar({ open, onClose }: Props) {
   const { user } = useAuth();
 
@@ -15,6 +20,31 @@ export default function Sidebar({ open, onClose }: Props) {
   const items = navItems.filter(
     (item) => !item.roles || (user !== null && item.roles.includes(user.role)),
   );
+
+  const overview = items.filter((item) => item.to === '/dashboard');
+  const personal = items.filter((item) => personalPaths.includes(item.to));
+  const management = items.filter(
+    (item) => item.to !== '/dashboard' && !personalPaths.includes(item.to),
+  );
+
+  const renderItem = ({ label, to, icon: Icon, ready }: NavItem) =>
+    ready ? (
+      <NavLink
+        key={to}
+        to={to}
+        onClick={onClose}
+        className={({ isActive }) => `nav-item ${isActive ? 'nav-item--active' : ''}`}
+      >
+        <Icon size={18} />
+        <span>{label}</span>
+      </NavLink>
+    ) : (
+      <div key={to} className="nav-item nav-item--disabled" aria-disabled="true">
+        <Icon size={18} />
+        <span>{label}</span>
+        <span className="nav-soon">Sắp có</span>
+      </div>
+    );
 
   return (
     <>
@@ -31,25 +61,13 @@ export default function Sidebar({ open, onClose }: Props) {
         </div>
 
         <nav className="sidebar-nav" aria-label="Điều hướng chính">
-          {items.map(({ label, to, icon: Icon, ready }) =>
-            ready ? (
-              <NavLink
-                key={to}
-                to={to}
-                onClick={onClose}
-                className={({ isActive }) => `nav-item ${isActive ? 'nav-item--active' : ''}`}
-              >
-                <Icon size={18} />
-                <span>{label}</span>
-              </NavLink>
-            ) : (
-              <div key={to} className="nav-item nav-item--disabled" aria-disabled="true">
-                <Icon size={18} />
-                <span>{label}</span>
-                <span className="nav-soon">Sắp có</span>
-              </div>
-            ),
-          )}
+          {overview.map(renderItem)}
+
+          {personal.length > 0 && <div className="nav-section">Cá nhân</div>}
+          {personal.map(renderItem)}
+
+          {management.length > 0 && <div className="nav-section">Quản lý</div>}
+          {management.map(renderItem)}
         </nav>
       </aside>
     </>
