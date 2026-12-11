@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { recordAudit } from '../../lib/audit.js';
 import { prisma } from '../../lib/prisma.js';
 import { authenticate } from '../../middlewares/auth.js';
+import { accessUntilOf, subscriptionPlan } from '../billing/subscription.js';
 
 // Chỉ tài khoản chủ ứng dụng (isPlatformAdmin) mới qua được
-async function requirePlatformAdmin(request: FastifyRequest, reply: FastifyReply) {
+export async function requirePlatformAdmin(request: FastifyRequest, reply: FastifyReply) {
   const me = await prisma.user.findUnique({
     where: { id: request.user.sub },
     select: { isPlatformAdmin: true, isActive: true },
@@ -24,6 +25,13 @@ export async function adminRoutes(app: FastifyInstance) {
   // Danh sách mọi tổ chức (không có dữ liệu nhân sự bên trong)
   app.get('/admin/orgs', { preHandler: pre }, async () => {
     const orgs = await prisma.organization.findMany({ orderBy: { createdAt: 'desc' } });
+
+    const unreadRows = await prisma.supportMessage.groupBy({
+      by: ['orgId'],
+      where: { fromPlatform: false, readAt: null },
+      _count: { _all: true },
+    });
+    const unread = new Map(unreadRows.map((r) => [r.orgId, r._count._all]));
 
     const memberships = await prisma.membership.findMany({
       select: { orgId: true, userId: true, roleId: true },
@@ -54,6 +62,9 @@ export async function adminRoutes(app: FastifyInstance) {
           suspendedAt: o.suspendedAt,
           createdAt: o.createdAt,
           memberCount: mine.length,
+          plan: subscriptionPlan(o),
+          unreadSupport: unread.get(o.id) ?? 0,
+          accessUntil: accessUntilOf(o),
           ownerEmail: owner ? (emailOf.get(owner.userId) ?? null) : null,
         };
       }),

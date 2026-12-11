@@ -25,6 +25,11 @@ import PayrollPage from './pages/PayrollPage';
 import AuditLogPage from './pages/AuditLogPage';
 import NotFoundPage from './pages/NotFoundPage';
 import AdminOrgsPage from './pages/AdminOrgsPage';
+import AdminPaymentsPage from './pages/AdminPaymentsPage';
+import AdminSupportPage from './pages/AdminSupportPage';
+import AdminLayout from './components/AdminLayout';
+import BillingPage from './pages/BillingPage';
+import SupportPage from './pages/SupportPage';
 import RequirePlatformAdmin from './components/RequirePlatformAdmin';
 import { useAuth } from './auth/useAuth';
 
@@ -49,12 +54,18 @@ function App() {
           {/* Các trang cần đăng nhập, hiển thị trong khung có sidebar + header */}
           <Route element={<RequireAuth />}>
             <Route element={<RequirePlatformAdmin />}>
-            <Route path="/admin" element={<AdminOrgsPage />} />
+            <Route element={<AdminLayout />}>
+              <Route path="/admin" element={<AdminOrgsPage />} />
+              <Route path="/admin/payments" element={<AdminPaymentsPage />} />
+              <Route path="/admin/support" element={<AdminSupportPage />} />
+            </Route>
           </Route>
             <Route element={<AppLayout />}>
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/me" element={<MyProfilePage />} />
               <Route path="/organization" element={<OrganizationPage />} />
+              <Route path="/billing" element={<BillingPage />} />
+              <Route path="/support" element={<SupportPage />} />
               <Route path="/payslips" element={<MyPayslipsPage />} />
               <Route path="/org-chart" element={<OrgChartPage />} />
               <Route path="/attendance" element={<AttendancePage />} />

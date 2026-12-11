@@ -24,8 +24,13 @@ import { notificationRoutes } from './modules/notifications/notifications.routes
 import { salaryRoutes } from './modules/payroll/salary.routes.js';
 import { payrollRoutes } from './modules/payroll/payroll.routes.js';
 import { assistantRoutes } from './modules/assistant/assistant.routes.js';
+import multipart from '@fastify/multipart';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 import { orgStatusRoutes } from './modules/orgs/org-status.routes.js';
+import { billingRoutes } from './modules/billing/billing.routes.js';
+import { supportRoutes } from './modules/billing/support.routes.js';
+import { adminSupportRoutes } from './modules/admin/admin-support.routes.js';
+import { adminPaymentRoutes } from './modules/admin/admin-payments.routes.js';
 import { organizationRoutes } from './modules/orgs/orgs.routes.js';
 import { announcementRoutes } from './modules/orgs/announcements.routes.js';
 
@@ -84,8 +89,13 @@ await app.register(auditRoutes);
 await app.register(orgRoutes);
 await app.register(organizationRoutes);
 await app.register(announcementRoutes);
+await app.register(multipart, { limits: { fileSize: 25 * 1024 * 1024, files: 1, fields: 5 } });
 await app.register(adminRoutes);
 await app.register(orgStatusRoutes);
+await app.register(billingRoutes);
+await app.register(supportRoutes);
+await app.register(adminSupportRoutes);
+await app.register(adminPaymentRoutes);
   await app.register(taskRoutes);
 await app.register(notificationRoutes);
 await app.register(salaryRoutes);

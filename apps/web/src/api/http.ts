@@ -56,7 +56,7 @@ function send(path: string, init: RequestInit): Promise<Response> {
     headers.set('X-Org-Id', currentOrgId);
   }
   // Chỉ khai báo JSON khi thật sự có nội dung gửi đi
-  if (init.body !== undefined && init.body !== null && !headers.has('Content-Type')) {
+  if (init.body !== undefined && init.body !== null && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
   return fetch(`${API_URL}${path}`, { ...init, headers, credentials: 'include' });
@@ -123,7 +123,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   if (res.status === 204) {
     return undefined as T;
   }
-  return (await res.json()) as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 // Tải một file (ví dụ bảng lương CSV) có kèm token đăng nhập

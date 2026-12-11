@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import '@fastify/jwt';
 import { prisma } from '../../lib/prisma.js';
+import { blockInfo } from '../billing/subscription.js';
 import { PERMISSION_KEYS, isPermissionKey } from './permissions.js';
 import type { PermissionKey } from './permissions.js';
 import { ensureDefaultMembership } from './provision.js';
@@ -143,9 +144,9 @@ export function orgOf(request: FastifyRequest): OrgAccess {
 async function suspendedInfo(orgId: string) {
   const org = await prisma.organization.findUnique({
     where: { id: orgId },
-    select: { status: true, suspendedReason: true },
+    select: { status: true, suspendedReason: true, isDefault: true, trialEndsAt: true, paidUntil: true },
   });
-  return org && org.status === 'SUSPENDED' ? org : null;
+  return org ? blockInfo(org) : null;
 }
 
 function suspendedBody(org: { suspendedReason: string | null }) {

@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router';
 import { X } from 'lucide-react';
 import { useAuth } from '../../auth/useAuth';
+import { useOrg } from '../../org/useOrg';
 import { navItems } from '../../config/navigation';
 
 type Props = {
@@ -15,10 +16,13 @@ const personalPaths = ['/me', '/payslips', '/attendance', '/leave', '/tasks'];
 
 export default function Sidebar({ open, onClose }: Props) {
   const { user } = useAuth();
+  const { current: currentOrg } = useOrg();
 
   // Chỉ hiện những mục phù hợp với vai trò của người đang đăng nhập
   const items = navItems.filter(
-    (item) => !item.roles || (user !== null && item.roles.includes(user.role)),
+    (item) =>
+      ((item.to !== '/billing' && item.to !== '/support') || currentOrg?.isOwner === true) &&
+      (!item.roles || (user !== null && item.roles.includes(user.role))),
   );
 
   const overview = items.filter((item) => item.to === '/dashboard');

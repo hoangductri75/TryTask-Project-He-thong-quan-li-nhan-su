@@ -36,7 +36,7 @@ enum EmployeeStatus {
 // ===== Bảng users: tài khoản đăng nhập =====
 
 model User {
-  isPlatformAdmin Boolean @default(false) @map("is_platform_admin")
+  isPlatformAdmin Boolean   @default(false) @map("is_platform_admin")
   id              String    @id @default(uuid())
   email           String    @unique
   passwordHash    String?   @map("password_hash")
@@ -455,13 +455,18 @@ model EmailToken {
 // Vai trò chủ sở hữu (isOwner) luôn có mọi quyền.
 
 model Organization {
-  status          String    @default("ACTIVE")
-  suspendedReason String?   @map("suspended_reason")
-  suspendedAt     DateTime? @map("suspended_at")
-  id        String   @id @default(uuid())
-  name      String
-  isDefault Boolean  @default(false) @map("is_default")
-  createdAt DateTime @default(now()) @map("created_at")
+  supportMessages SupportMessage[]
+  trialEndsAt     DateTime         @default(dbgenerated("(CURRENT_TIMESTAMP + interval '3 months')")) @map("trial_ends_at")
+  paidUntil       DateTime?        @map("paid_until")
+  maxEmployees    Int              @default(50) @map("max_employees")
+  paymentRequests PaymentRequest[]
+  status          String           @default("ACTIVE")
+  suspendedReason String?          @map("suspended_reason")
+  suspendedAt     DateTime?        @map("suspended_at")
+  id              String           @id @default(uuid())
+  name            String
+  isDefault       Boolean          @default(false) @map("is_default")
+  createdAt       DateTime         @default(now()) @map("created_at")
 
   roles             OrgRole[]
   memberships       Membership[]
@@ -531,4 +536,43 @@ model Announcement {
 
   @@index([orgId, createdAt])
   @@map("announcements")
+}
+
+model PaymentRequest {
+  id              String       @id @default(uuid())
+  orgId           String       @map("org_id")
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  requestedBy     String       @map("requested_by")
+  months          Int
+  maxEmployees    Int          @map("max_employees")
+  amount          Int
+  discountPercent Int          @map("discount_percent")
+  note            String?
+  billImage       String       @map("bill_image")
+  status          String       @default("PENDING")
+  rejectReason    String?      @map("reject_reason")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  reviewedAt      DateTime?    @map("reviewed_at")
+  reviewedBy      String?      @map("reviewed_by")
+
+  @@index([orgId])
+  @@map("payment_requests")
+}
+
+model SupportMessage {
+  fileName     String?      @map("file_name")
+  fileType     String?      @map("file_type")
+  fileSize     Int?         @map("file_size")
+  filePath     String?      @map("file_path")
+  id           String       @id @default(uuid())
+  orgId        String       @map("org_id")
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  senderId     String       @map("sender_id")
+  fromPlatform Boolean      @map("from_platform")
+  body         String
+  createdAt    DateTime     @default(now()) @map("created_at")
+  readAt       DateTime?    @map("read_at")
+
+  @@index([orgId, createdAt])
+  @@map("support_messages")
 }
