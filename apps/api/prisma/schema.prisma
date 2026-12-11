@@ -409,8 +409,9 @@ model Organization {
   isDefault Boolean  @default(false) @map("is_default")
   createdAt DateTime @default(now()) @map("created_at")
 
-  roles       OrgRole[]
-  memberships Membership[]
+  roles         OrgRole[]
+  memberships   Membership[]
+  announcements Announcement[]
 
   @@map("organizations")
 }
@@ -449,4 +450,19 @@ model Membership {
   @@index([userId])
   @@index([roleId])
   @@map("memberships")
+}
+// Thông báo toàn tổ chức: lưu tên người gửi tại thời điểm gửi (đổi tên sau này không làm đổi lịch sử)
+model Announcement {
+  id         String   @id @default(uuid())
+  orgId      String   @map("org_id")
+  authorId   String   @map("author_id")
+  authorName String   @map("author_name")
+  title      String
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+  @@map("announcements")
 }
