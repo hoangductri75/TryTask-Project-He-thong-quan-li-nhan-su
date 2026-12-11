@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { isAbortError } from '../api/http';
+import { isAbortError, setCurrentOrgId } from '../api/http';
 import { listMyOrgs } from '../api/orgs';
 import type { OrgSummary } from '../api/orgs';
 import { useAuth } from '../auth/useAuth';
@@ -54,6 +54,11 @@ export default function OrgProvider({ children }: { children: ReactNode }) {
     visible.find((o) => o.isDefault) ??
     visible[0] ??
     null;
+
+  // Đặt tổ chức hiện tại TRƯỚC khi các trang con gọi API (layout effect chạy trước useEffect)
+  useLayoutEffect(() => {
+    setCurrentOrgId(current?.id ?? null);
+  }, [current?.id]);
 
   const selectOrg = useCallback((id: string) => {
     setSelectedId(id);

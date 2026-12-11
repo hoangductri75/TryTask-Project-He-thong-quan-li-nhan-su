@@ -84,3 +84,44 @@ export async function requireOrgAccess(
   }
   return access;
 }
+// ===== Bộ lọc theo tổ chức hiện tại =====
+// Tổ chức lấy từ header "X-Org-Id" (giao diện tự gửi). Không có header thì dùng tổ chức mặc định
+// để các module chưa chuyển vẫn chạy. Sau khi qua bộ lọc, dùng orgOf(request) để lấy tổ chức.
+declare module 'fastify' {
+  interface FastifyRequest {
+    org?: OrgAccess;
+  }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function requireOrg(...permissions: PermissionKey[]) {
+  return async (request: FastifyRequest, reply: FastifyReply) => {
+    const header = request.headers['x-org-id'];
+    const raw = Array.isArray(header) ? header[0] : header;
+
+    let access: OrgAccess | null;
+    if (raw) {
+      if (!UUID_RE.test(raw)) {
+        return reply.code(400).send({ message: 'Ma to chuc khong hop le' });
+      }
+      access = await loadAccess(request.user.sub, raw);
+      // Không phải thành viên: 404, không lộ tổ chức có tồn tại hay không
+      if (!access) return reply.code(404).send({ message: 'Khong tim thay to chuc' });
+    } else {
+      access = await loadDefaultAccess(request.user.sub);
+      if (!access) return reply.code(403).send({ message: 'Ban chua thuoc to chuc nao' });
+    }
+
+    if (permissions.length > 0 && !permissions.some((p) => access.permissions.has(p))) {
+      return reply.code(403).send({ message: 'Ban khong co quyen thuc hien thao tac nay' });
+    }
+    request.org = access;
+  };
+}
+
+// Dùng trong route sau requireOrg: trả về tổ chức của yêu cầu hiện tại
+export function orgOf(request: FastifyRequest): OrgAccess {
+  if (!request.org) throw new Error('Thieu requireOrg truoc route nay');
+  return request.org;
+}

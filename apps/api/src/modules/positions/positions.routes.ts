@@ -3,7 +3,8 @@ import '@fastify/jwt';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
-import { authenticate, requireRole } from '../../middlewares/auth.js';
+import { authenticate } from '../../middlewares/auth.js';
+import { orgOf, requireOrg } from '../orgs/access.js';
 
 const idParams = z.object({ id: z.string().uuid() });
 
@@ -23,9 +24,11 @@ const positionSelect = {
 } as const;
 
 export async function positionRoutes(app: FastifyInstance) {
-  // ===== Danh sách chức vụ (mọi người đã đăng nhập) =====
-  app.get('/positions', { preHandler: authenticate }, async () => {
+  // ===== Danh sách chức vụ của tổ chức hiện tại (mọi thành viên) =====
+  app.get('/positions', { preHandler: [authenticate, requireOrg()] }, async (request) => {
+    const { orgId } = orgOf(request);
     const rows = await prisma.position.findMany({
+      where: { orgId },
       orderBy: { title: 'asc' },
       select: {
         id: true,
@@ -43,24 +46,25 @@ export async function positionRoutes(app: FastifyInstance) {
     };
   });
 
-  // ===== Tạo chức vụ (ADMIN, HR) =====
+  // ===== Tạo chức vụ =====
   app.post(
     '/positions',
-    { preHandler: [authenticate, requireRole('ADMIN', 'HR')] },
+    { preHandler: [authenticate, requireOrg('departments.manage')] },
     async (request, reply) => {
+      const { orgId } = orgOf(request);
       const parsed = createSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send(formatIssues(parsed.error));
       }
       const { title, description } = parsed.data;
 
-      const duplicate = await prisma.position.findUnique({ where: { title } });
+      const duplicate = await prisma.position.findFirst({ where: { orgId, title } });
       if (duplicate) {
         return reply.code(409).send({ message: 'Ten chuc vu da ton tai' });
       }
 
       const position = await prisma.position.create({
-        data: { title, description: description ?? null },
+        data: { orgId, title, description: description ?? null },
         select: positionSelect,
       });
 
@@ -68,11 +72,12 @@ export async function positionRoutes(app: FastifyInstance) {
     },
   );
 
-  // ===== Sửa chức vụ (ADMIN, HR) =====
+  // ===== Sửa chức vụ =====
   app.patch(
     '/positions/:id',
-    { preHandler: [authenticate, requireRole('ADMIN', 'HR')] },
+    { preHandler: [authenticate, requireOrg('departments.manage')] },
     async (request, reply) => {
+      const { orgId } = orgOf(request);
       const params = idParams.safeParse(request.params);
       if (!params.success) {
         return reply.code(400).send({ message: 'ID khong hop le' });
@@ -85,13 +90,13 @@ export async function positionRoutes(app: FastifyInstance) {
       const { id } = params.data;
       const { title, description } = parsed.data;
 
-      const existing = await prisma.position.findUnique({ where: { id } });
+      const existing = await prisma.position.findFirst({ where: { id, orgId } });
       if (!existing) {
         return reply.code(404).send({ message: 'Khong tim thay chuc vu' });
       }
 
       if (title !== undefined && title !== existing.title) {
-        const duplicate = await prisma.position.findUnique({ where: { title } });
+        const duplicate = await prisma.position.findFirst({ where: { orgId, title } });
         if (duplicate) {
           return reply.code(409).send({ message: 'Ten chuc vu da ton tai' });
         }
@@ -107,19 +112,20 @@ export async function positionRoutes(app: FastifyInstance) {
     },
   );
 
-  // ===== Xóa chức vụ (ADMIN, HR) =====
+  // ===== Xóa chức vụ =====
   app.delete(
     '/positions/:id',
-    { preHandler: [authenticate, requireRole('ADMIN', 'HR')] },
+    { preHandler: [authenticate, requireOrg('departments.manage')] },
     async (request, reply) => {
+      const { orgId } = orgOf(request);
       const params = idParams.safeParse(request.params);
       if (!params.success) {
         return reply.code(400).send({ message: 'ID khong hop le' });
       }
       const { id } = params.data;
 
-      const position = await prisma.position.findUnique({
-        where: { id },
+      const position = await prisma.position.findFirst({
+        where: { id, orgId },
         select: { id: true, _count: { select: { employees: true } } },
       });
       if (!position) {

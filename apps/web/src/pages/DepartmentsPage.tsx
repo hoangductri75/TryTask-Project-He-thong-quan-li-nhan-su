@@ -3,7 +3,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { listDepartments, listPositions } from '../api/lookups';
 import type { DepartmentOption, PositionOption } from '../api/lookups';
 import { deleteDepartment, deletePosition } from '../api/organization';
-import { useAuth } from '../auth/useAuth';
+import { useOrg } from '../org/useOrg';
 import DepartmentFormModal from '../components/DepartmentFormModal';
 import PositionFormModal from '../components/PositionFormModal';
 import { orgErrorText } from '../utils/orgErrors';
@@ -42,8 +42,8 @@ function flattenTree(list: DepartmentOption[]): Row[] {
 }
 
 export default function DepartmentsPage() {
-  const { user } = useAuth();
-  const canManage = user?.role === 'ADMIN' || user?.role === 'HR';
+  const { current: org, loading: orgLoading } = useOrg();
+  const canManage = org?.permissions.includes('departments.manage') ?? false;
 
   const [tab, setTab] = useState<Tab>('departments');
   const [reload, setReload] = useState(0);
@@ -54,10 +54,12 @@ export default function DepartmentsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const key = String(reload);
+  const orgId = org?.id ?? null;
+  const key = `${orgId}|${reload}`;
   const loading = result?.key !== key;
 
   useEffect(() => {
+    if (orgLoading || !orgId) return;
     let cancelled = false;
 
     Promise.all([listDepartments(), listPositions()])
@@ -71,7 +73,7 @@ export default function DepartmentsPage() {
     return () => {
       cancelled = true;
     };
-  }, [key]);
+  }, [key, orgLoading, orgId]);
 
   // Thông báo thành công tự tắt sau 4 giây
   useEffect(() => {

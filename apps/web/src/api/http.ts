@@ -3,6 +3,12 @@ import type { LoginResult } from './auth';
 
 // Access token giữ trong biến này (bộ nhớ), không lưu localStorage
 let accessToken: string | null = null;
+let currentOrgId: string | null = null;
+
+// OrgProvider báo tổ chức đang chọn; mọi request sau đó gửi kèm header X-Org-Id
+export function setCurrentOrgId(id: string | null) {
+  currentOrgId = id;
+}
 let sessionListener: ((session: LoginResult | null) => void) | null = null;
 
 export function setAccessToken(token: string | null) {
@@ -44,6 +50,10 @@ function send(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessToken) {
     headers.set('Authorization', `Bearer ${accessToken}`);
+  }
+  // Cho API biết đang làm việc trong tổ chức nào
+  if (currentOrgId) {
+    headers.set('X-Org-Id', currentOrgId);
   }
   // Chỉ khai báo JSON khi thật sự có nội dung gửi đi
   if (init.body !== undefined && init.body !== null && !headers.has('Content-Type')) {
