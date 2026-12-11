@@ -82,7 +82,7 @@ export async function authRoutes(app: FastifyInstance) {
 
       return {
         accessToken,
-        user: { id: user.id, email: user.email, role: user.role },
+        user: { id: user.id, email: user.email, role: user.role, isPlatformAdmin: user.isPlatformAdmin },
       };
     },
   );
@@ -106,7 +106,7 @@ export async function authRoutes(app: FastifyInstance) {
 
       const user = await prisma.user.findUnique({
         where: { id: rotated.userId },
-        select: { id: true, email: true, role: true, isActive: true },
+        select: { id: true, email: true, role: true, isActive: true, isPlatformAdmin: true },
       });
 
       // Tài khoản bị khóa/xóa: thu hồi token vừa cấp và từ chối
@@ -120,7 +120,7 @@ export async function authRoutes(app: FastifyInstance) {
 
       return {
         accessToken,
-        user: { id: user.id, email: user.email, role: user.role },
+        user: { id: user.id, email: user.email, role: user.role, isPlatformAdmin: user.isPlatformAdmin },
       };
     },
   );
@@ -139,13 +139,13 @@ export async function authRoutes(app: FastifyInstance) {
   app.get('/auth/me', { preHandler: authenticate }, async (request, reply) => {
     const user = await prisma.user.findUnique({
       where: { id: request.user.sub },
-      select: { id: true, email: true, role: true, isActive: true },
+      select: { id: true, email: true, role: true, isActive: true, isPlatformAdmin: true },
     });
 
     if (!user || !user.isActive) {
       return reply.code(401).send({ message: 'Tai khoan khong con hieu luc' });
     }
 
-    return { user: { id: user.id, email: user.email, role: user.role } };
+    return { user: { id: user.id, email: user.email, role: user.role, isPlatformAdmin: user.isPlatformAdmin } };
   });
 }

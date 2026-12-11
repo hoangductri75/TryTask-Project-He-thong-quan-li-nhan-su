@@ -29,29 +29,30 @@ const firstNames = [
 ];
 
 async function main() {
+  const org = await prisma.organization.findFirstOrThrow({ where: { isDefault: true } });
   // upsert: chưa có thì tạo, có rồi thì bỏ qua -> chạy lại nhiều lần vẫn an toàn
   for (const name of rootDepartments) {
-    await prisma.department.upsert({ where: { name }, update: {}, create: { name } });
+    await prisma.department.upsert({ where: { orgId_name: { orgId: org.id, name } }, update: {}, create: { name, orgId: org.id } });
   }
 
   for (const { name, parent } of childDepartments) {
     const parentDepartment = await prisma.department.findUniqueOrThrow({
-      where: { name: parent },
+      where: { orgId_name: { orgId: org.id, name: parent } },
     });
     await prisma.department.upsert({
-      where: { name },
+      where: { orgId_name: { orgId: org.id, name } },
       update: {},
-      create: { name, parentId: parentDepartment.id },
+      create: { name, orgId: org.id, parentId: parentDepartment.id },
     });
   }
 
   for (const title of positionTitles) {
-    await prisma.position.upsert({ where: { title }, update: {}, create: { title } });
+    await prisma.position.upsert({ where: { orgId_title: { orgId: org.id, title } }, update: {}, create: { title, orgId: org.id } });
   }
 
   // ===== 30 nhân viên mẫu: NV0001 đến NV0030 =====
-  const departments = await prisma.department.findMany({ orderBy: { name: 'asc' } });
-  const positions = await prisma.position.findMany({ orderBy: { title: 'asc' } });
+  const departments = await prisma.department.findMany({ where: { orgId: org.id }, orderBy: { name: 'asc' } });
+  const positions = await prisma.position.findMany({ where: { orgId: org.id }, orderBy: { title: 'asc' } });
 
   for (let i = 1; i <= 30; i++) {
     const code = `NV${String(i).padStart(4, '0')}`;

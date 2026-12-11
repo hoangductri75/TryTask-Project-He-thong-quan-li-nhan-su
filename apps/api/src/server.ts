@@ -24,6 +24,8 @@ import { notificationRoutes } from './modules/notifications/notifications.routes
 import { salaryRoutes } from './modules/payroll/salary.routes.js';
 import { payrollRoutes } from './modules/payroll/payroll.routes.js';
 import { assistantRoutes } from './modules/assistant/assistant.routes.js';
+import { adminRoutes } from './modules/admin/admin.routes.js';
+import { orgStatusRoutes } from './modules/orgs/org-status.routes.js';
 import { organizationRoutes } from './modules/orgs/orgs.routes.js';
 import { announcementRoutes } from './modules/orgs/announcements.routes.js';
 
@@ -82,7 +84,9 @@ await app.register(auditRoutes);
 await app.register(orgRoutes);
 await app.register(organizationRoutes);
 await app.register(announcementRoutes);
-await app.register(taskRoutes);
+await app.register(adminRoutes);
+await app.register(orgStatusRoutes);
+  await app.register(taskRoutes);
 await app.register(notificationRoutes);
 await app.register(salaryRoutes);
 await app.register(payrollRoutes);

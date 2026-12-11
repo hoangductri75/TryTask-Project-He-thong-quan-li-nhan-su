@@ -24,6 +24,15 @@ import TasksPage from './pages/TasksPage';
 import PayrollPage from './pages/PayrollPage';
 import AuditLogPage from './pages/AuditLogPage';
 import NotFoundPage from './pages/NotFoundPage';
+import AdminOrgsPage from './pages/AdminOrgsPage';
+import RequirePlatformAdmin from './components/RequirePlatformAdmin';
+import { useAuth } from './auth/useAuth';
+
+function GlobalWidgets() {
+  const { user } = useAuth();
+  if (user?.isPlatformAdmin) return null;
+  return <AssistantWidget />;
+}
 
 function App() {
   return (
@@ -39,6 +48,9 @@ function App() {
 
           {/* Các trang cần đăng nhập, hiển thị trong khung có sidebar + header */}
           <Route element={<RequireAuth />}>
+            <Route element={<RequirePlatformAdmin />}>
+            <Route path="/admin" element={<AdminOrgsPage />} />
+          </Route>
             <Route element={<AppLayout />}>
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/me" element={<MyProfilePage />} />
@@ -76,7 +88,7 @@ function App() {
         </Routes>
 
         {/* Khung chat nổi, chỉ hiện khi đã đăng nhập */}
-        <AssistantWidget />
+        <GlobalWidgets />
       </OrgProvider>
     </AuthProvider>
   );

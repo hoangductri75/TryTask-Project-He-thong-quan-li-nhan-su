@@ -6,6 +6,7 @@ export type AuthUser = {
   id: string;
   email: string;
   role: Role;
+  isPlatformAdmin?: boolean;
 };
 
 export type LoginResult = {

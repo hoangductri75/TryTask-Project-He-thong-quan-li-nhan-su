@@ -36,6 +36,7 @@ enum EmployeeStatus {
 // ===== Bảng users: tài khoản đăng nhập =====
 
 model User {
+  isPlatformAdmin Boolean @default(false) @map("is_platform_admin")
   id              String    @id @default(uuid())
   email           String    @unique
   passwordHash    String?   @map("password_hash")
@@ -454,6 +455,9 @@ model EmailToken {
 // Vai trò chủ sở hữu (isOwner) luôn có mọi quyền.
 
 model Organization {
+  status          String    @default("ACTIVE")
+  suspendedReason String?   @map("suspended_reason")
+  suspendedAt     DateTime? @map("suspended_at")
   id        String   @id @default(uuid())
   name      String
   isDefault Boolean  @default(false) @map("is_default")

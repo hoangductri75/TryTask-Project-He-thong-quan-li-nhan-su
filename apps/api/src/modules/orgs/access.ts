@@ -59,6 +59,10 @@ export function covers(access: OrgAccess, permissions: readonly string[]): boole
 export function requirePermission(...permissions: PermissionKey[]) {
   return async (request: FastifyRequest, reply: FastifyReply) => {
     const access = await loadDefaultAccess(request.user.sub);
+    if (access) {
+      const sus = await suspendedInfo(access.orgId);
+      if (sus) return reply.code(403).send(suspendedBody(sus));
+    }
     if (!access || !permissions.some((p) => access.permissions.has(p))) {
       return reply.code(403).send({ message: 'Ban khong co quyen thuc hien thao tac nay' });
     }
@@ -74,6 +78,13 @@ export async function requireOrgAccess(
   ...permissions: PermissionKey[]
 ): Promise<OrgAccess | null> {
   const access = await loadAccess(request.user.sub, orgId);
+  if (access) {
+    const sus = await suspendedInfo(access.orgId);
+    if (sus) {
+      reply.code(403).send(suspendedBody(sus));
+      return null;
+    }
+  }
   if (!access) {
     reply.code(404).send({ message: 'Khong tim thay to chuc' });
     return null;
@@ -116,6 +127,8 @@ export function requireOrg(...permissions: PermissionKey[]) {
     if (permissions.length > 0 && !permissions.some((p) => access.permissions.has(p))) {
       return reply.code(403).send({ message: 'Ban khong co quyen thuc hien thao tac nay' });
     }
+    const sus = await suspendedInfo(access.orgId);
+    if (sus) return reply.code(403).send(suspendedBody(sus));
     request.org = access;
   };
 }
@@ -124,4 +137,17 @@ export function requireOrg(...permissions: PermissionKey[]) {
 export function orgOf(request: FastifyRequest): OrgAccess {
   if (!request.org) throw new Error('Thieu requireOrg truoc route nay');
   return request.org;
+}
+
+// ===== Tổ chức bị chủ ứng dụng khóa =====
+async function suspendedInfo(orgId: string) {
+  const org = await prisma.organization.findUnique({
+    where: { id: orgId },
+    select: { status: true, suspendedReason: true },
+  });
+  return org && org.status === 'SUSPENDED' ? org : null;
+}
+
+function suspendedBody(org: { suspendedReason: string | null }) {
+  return { message: 'To chuc da bi tam khoa', code: 'ORG_SUSPENDED', reason: org.suspendedReason };
 }
