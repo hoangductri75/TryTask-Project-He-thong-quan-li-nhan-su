@@ -11,6 +11,7 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
 // ===== Các danh sách giá trị cố định (enum) =====
 
 enum Role {
@@ -72,6 +73,10 @@ model Department {
   children  Department[] @relation("DepartmentTree")
   employees Employee[]
 
+  orgId String?       @map("org_id")
+  org   Organization? @relation(fields: [orgId], references: [id])
+
+  @@index([orgId])
   @@map("departments")
 }
 
@@ -86,6 +91,10 @@ model Position {
 
   employees Employee[]
 
+  orgId String?       @map("org_id")
+  org   Organization? @relation(fields: [orgId], references: [id])
+
+  @@index([orgId])
   @@map("positions")
 }
 
@@ -111,19 +120,24 @@ model Employee {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  user       User?       @relation(fields: [userId], references: [id])
-  department Department? @relation(fields: [departmentId], references: [id])
-  position   Position?   @relation(fields: [positionId], references: [id])
-  manager    Employee?   @relation("ManagerReports", fields: [managerId], references: [id])
-  reports    Employee[]  @relation("ManagerReports")
+  user              User?              @relation(fields: [userId], references: [id])
+  department        Department?        @relation(fields: [departmentId], references: [id])
+  position          Position?          @relation(fields: [positionId], references: [id])
+  manager           Employee?          @relation("ManagerReports", fields: [managerId], references: [id])
+  reports           Employee[]         @relation("ManagerReports")
   attendanceRecords AttendanceRecord[]
-  leaveRequests LeaveRequest[]
-  assignedTasks Task[] @relation("TaskAssignee")
-  salaryProfile SalaryProfile?
-  payslips      Payslip[]
+  leaveRequests     LeaveRequest[]
+  assignedTasks     Task[]             @relation("TaskAssignee")
+  salaryProfile     SalaryProfile?
+  payslips          Payslip[]
 
+  orgId String?       @map("org_id")
+  org   Organization? @relation(fields: [orgId], references: [id])
+
+  @@index([orgId])
   @@map("employees")
 }
+
 // ===== Bảng refresh_tokens: phiên đăng nhập dài hạn =====
 
 model RefreshToken {
@@ -139,6 +153,7 @@ model RefreshToken {
   @@index([userId])
   @@map("refresh_tokens")
 }
+
 // ===== Bảng attendance_records: chấm công vào/ra ca, mỗi nhân viên một dòng mỗi ngày =====
 
 model AttendanceRecord {
@@ -150,13 +165,17 @@ model AttendanceRecord {
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
 
-  employee Employee @relation(fields: [employeeId], references: [id])
+  employee Employee      @relation(fields: [employeeId], references: [id])
+  orgId    String?       @map("org_id")
+  org      Organization? @relation(fields: [orgId], references: [id])
 
   // Một nhân viên chỉ có MỘT bản ghi mỗi ngày: database tự chặn vào ca hai lần
   @@unique([employeeId, workDate])
   @@index([workDate])
+  @@index([orgId])
   @@map("attendance_records")
 }
+
 // ===== Nghỉ phép =====
 
 enum LeaveType {
@@ -187,30 +206,38 @@ model LeaveRequest {
   createdAt       DateTime    @default(now()) @map("created_at")
   updatedAt       DateTime    @updatedAt @map("updated_at")
 
-  employee  Employee @relation(fields: [employeeId], references: [id])
-  decidedBy User?    @relation("LeaveDecider", fields: [decidedByUserId], references: [id])
+  employee  Employee      @relation(fields: [employeeId], references: [id])
+  decidedBy User?         @relation("LeaveDecider", fields: [decidedByUserId], references: [id])
+  orgId     String?       @map("org_id")
+  org       Organization? @relation(fields: [orgId], references: [id])
 
   @@index([employeeId, startDate])
   @@index([status])
+  @@index([orgId])
   @@map("leave_requests")
 }
+
 // ===== Bảng audit_logs: nhật ký thao tác (chỉ ghi thêm, không sửa, không xóa) =====
 
 model AuditLog {
-  id          String   @id @default(uuid())
-  actorUserId String?  @map("actor_user_id")
-  actorEmail  String?  @map("actor_email")
+  id          String        @id @default(uuid())
+  actorUserId String?       @map("actor_user_id")
+  actorEmail  String?       @map("actor_email")
   action      String
-  entityType  String?  @map("entity_type")
-  entityId    String?  @map("entity_id")
+  entityType  String?       @map("entity_type")
+  entityId    String?       @map("entity_id")
   summary     String?
   ip          String?
-  createdAt   DateTime @default(now()) @map("created_at")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  orgId       String?       @map("org_id")
+  org         Organization? @relation(fields: [orgId], references: [id])
 
   @@index([createdAt])
   @@index([action])
+  @@index([orgId])
   @@map("audit_logs")
-}// ===== Công việc =====
+}
+// ===== Công việc =====
 
 enum TaskStatus {
   TODO
@@ -241,10 +268,13 @@ model Task {
   creator  User          @relation("TaskCreator", fields: [creatorUserId], references: [id])
   assignee Employee?     @relation("TaskAssignee", fields: [assigneeId], references: [id])
   comments TaskComment[]
+  orgId    String?       @map("org_id")
+  org      Organization? @relation(fields: [orgId], references: [id])
 
   @@index([assigneeId, status])
   @@index([creatorUserId])
   @@index([dueDate])
+  @@index([orgId])
   @@map("tasks")
 }
 
@@ -272,11 +302,15 @@ model Notification {
   readAt    DateTime? @map("read_at")
   createdAt DateTime  @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId String?       @map("org_id")
+  org   Organization? @relation(fields: [orgId], references: [id])
 
   @@index([userId, readAt, createdAt])
+  @@index([orgId])
   @@map("notifications")
 }
+
 // ===== Bảng lương =====
 // Tiền lưu bằng số nguyên (đồng). Phần trăm lưu theo "phần vạn": 1% = 100.
 
@@ -305,6 +339,10 @@ model SalaryProfile {
   employee Employee     @relation(fields: [employeeId], references: [id])
   items    SalaryItem[]
 
+  orgId String?       @map("org_id")
+  org   Organization? @relation(fields: [orgId], references: [id])
+
+  @@index([orgId])
   @@map("salary_profiles")
 }
 
@@ -335,6 +373,10 @@ model PayrollPeriod {
 
   payslips Payslip[]
 
+  orgId String?       @map("org_id")
+  org   Organization? @relation(fields: [orgId], references: [id])
+
+  @@index([orgId])
   @@map("payroll_periods")
 }
 
@@ -359,9 +401,12 @@ model Payslip {
   period   PayrollPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
   employee Employee      @relation(fields: [employeeId], references: [id])
   items    PayslipItem[]
+  orgId    String?       @map("org_id")
+  org      Organization? @relation(fields: [orgId], references: [id])
 
   @@unique([periodId, employeeId])
   @@index([employeeId])
+  @@index([orgId])
   @@map("payslips")
 }
 
@@ -377,6 +422,7 @@ model PayslipItem {
   @@index([payslipId])
   @@map("payslip_items")
 }
+
 // ===== Liên kết gửi qua email: xác minh email và đặt lại mật khẩu =====
 // Chỉ lưu bản băm của token; mỗi token dùng một lần và có hạn.
 
@@ -399,6 +445,7 @@ model EmailToken {
   @@index([userId, type])
   @@map("email_tokens")
 }
+
 // ===== Tổ chức, vai trò tùy chỉnh, thành viên =====
 // Vai trò do từng tổ chức tạo; "permissions" là danh sách khóa quyền (kiểm tra trong mã nguồn).
 // Vai trò chủ sở hữu (isOwner) luôn có mọi quyền.
@@ -409,9 +456,20 @@ model Organization {
   isDefault Boolean  @default(false) @map("is_default")
   createdAt DateTime @default(now()) @map("created_at")
 
-  roles         OrgRole[]
-  memberships   Membership[]
-  announcements Announcement[]
+  roles             OrgRole[]
+  memberships       Membership[]
+  announcements     Announcement[]
+  departments       Department[]
+  positions         Position[]
+  employees         Employee[]
+  attendanceRecords AttendanceRecord[]
+  leaveRequests     LeaveRequest[]
+  tasks             Task[]
+  notifications     Notification[]
+  salaryProfiles    SalaryProfile[]
+  payrollPeriods    PayrollPeriod[]
+  payslips          Payslip[]
+  auditLogs         AuditLog[]
 
   @@map("organizations")
 }
@@ -451,6 +509,7 @@ model Membership {
   @@index([roleId])
   @@map("memberships")
 }
+
 // Thông báo toàn tổ chức: lưu tên người gửi tại thời điểm gửi (đổi tên sau này không làm đổi lịch sử)
 model Announcement {
   id         String   @id @default(uuid())
