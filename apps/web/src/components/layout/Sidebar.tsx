@@ -23,7 +23,7 @@ export default function Sidebar({ open, onClose }: Props) {
 
       <aside className={`sidebar ${open ? 'sidebar--open' : ''}`}>
         <div className="sidebar-brand">
-          <span className="sidebar-logo">H</span>
+          <img className="sidebar-logo" src="/logo.png" alt="TryTask" />
           <span className="sidebar-title">TryTask</span>
           <button className="icon-btn sidebar-close" onClick={onClose} aria-label="Đóng menu">
             <X size={20} />

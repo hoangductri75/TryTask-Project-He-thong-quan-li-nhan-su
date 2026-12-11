@@ -162,3 +162,12 @@ body {
   background: #0f172a url('/login-bg.png') center / cover no-repeat !important;
 }
 
+
+.login-card::before {
+  content: '';
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 16px;
+  background: url('/logo.png') center / contain no-repeat;
+}
