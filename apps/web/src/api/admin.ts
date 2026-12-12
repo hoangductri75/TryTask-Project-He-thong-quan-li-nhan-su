@@ -66,3 +66,10 @@ export function rejectPayment(id: string, reason: string) {
     body: JSON.stringify({ reason }),
   });
 }
+
+export function deleteOrg(id: string, confirmName: string) {
+  return apiFetch<void>(`/admin/orgs/${id}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ confirmName }),
+  });
+}

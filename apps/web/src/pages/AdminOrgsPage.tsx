@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { Lock, MessageCircle, Unlock } from 'lucide-react';
-import { listAdminOrgs, suspendOrg, unsuspendOrg } from '../api/admin';
+import { Lock, MessageCircle, Trash2, Unlock } from 'lucide-react';
+import { deleteOrg, listAdminOrgs, suspendOrg, unsuspendOrg } from '../api/admin';
 import type { AdminOrg } from '../api/admin';
 import { isAbortError } from '../api/http';
 import { dateVN, planLabel } from '../utils/plan';
@@ -22,6 +22,9 @@ export default function AdminOrgsPage() {
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
+  const [delTarget, setDelTarget] = useState<AdminOrg | null>(null);
+  const [delName, setDelName] = useState('');
+  const [delBusy, setDelBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -79,6 +82,31 @@ export default function AdminOrgsPage() {
       setError('Không khóa được tổ chức. Vui lòng thử lại.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const closeDelete = () => {
+    setDelTarget(null);
+    setDelName('');
+  };
+
+  const handleDelete = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!delTarget) return;
+    if (delName !== delTarget.name) {
+      setError('Tên xác nhận chưa đúng. Hãy gõ chính xác tên tổ chức.');
+      return;
+    }
+    setDelBusy(true);
+    try {
+      await deleteOrg(delTarget.id, delName);
+      closeDelete();
+      setError(null);
+      setReload((c) => c + 1);
+    } catch {
+      setError('Không xóa được tổ chức. Vui lòng thử lại.');
+    } finally {
+      setDelBusy(false);
     }
   };
 
@@ -156,6 +184,13 @@ export default function AdminOrgsPage() {
                     )}
                   </td>
                   <td className="admin-actions">
+                    {!o.isDefault && (
+                      <>
+                        <button className="btn-outline" onClick={() => setDelTarget(o)}>
+                          <Trash2 size={14} /> Xóa
+                        </button>{' '}
+                      </>
+                    )}
                     <button className="btn-outline" onClick={() => navigate(`/admin/support?org=${o.id}`)}>
                       <MessageCircle size={14} />
                       {o.unreadSupport > 0 ? ` Chat (${o.unreadSupport})` : ' Chat'}
@@ -193,6 +228,33 @@ export default function AdminOrgsPage() {
           <button className="btn-outline" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>
             Sau
           </button>
+        </div>
+      )}
+
+      {delTarget && (
+        <div className="admin-overlay" onClick={() => !delBusy && closeDelete()}>
+          <form className="admin-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleDelete}>
+            <h2>Xóa vĩnh viễn "{delTarget.name}"</h2>
+            <div>
+              Toàn bộ dữ liệu của tổ chức (nhân viên, chấm công, nghỉ phép, công việc, bảng lương, thanh toán, tin nhắn hỗ trợ) sẽ bị xóa và
+              KHÔNG khôi phục được. Hãy gõ lại đúng tên tổ chức để xác nhận.
+            </div>
+            <input
+              className="admin-search"
+              placeholder={delTarget.name}
+              value={delName}
+              onChange={(e) => setDelName(e.target.value)}
+              disabled={delBusy}
+            />
+            <div className="admin-modal-actions">
+              <button type="button" className="btn-outline" onClick={closeDelete} disabled={delBusy}>
+                Hủy
+              </button>
+              <button type="submit" className="btn-primary" disabled={delBusy || delName !== delTarget.name}>
+                {delBusy ? 'Đang xóa...' : 'Xóa vĩnh viễn'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
