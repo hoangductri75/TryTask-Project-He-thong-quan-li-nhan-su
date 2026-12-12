@@ -14,6 +14,7 @@ import { ApiError, isAbortError } from '../api/http';
 import { getDashboardStats } from '../api/dashboard';
 import type { DashboardStats } from '../api/dashboard';
 import { useAuth } from '../auth/useAuth';
+import { useOrg } from '../org/useOrg';
 import './DashboardPage.css';
 
 type Loaded = { key: string; data: DashboardStats | null; error: string | null };
@@ -187,7 +188,12 @@ function QuickLinks() {
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const isStaff = user?.role === 'ADMIN' || user?.role === 'HR' || user?.role === 'MANAGER';
+  const { current } = useOrg();
+  const isStaff =
+    !!current &&
+    ['employees.view_all', 'employees.manage', 'leave.approve_team', 'leave.approve_all'].some((p) =>
+      current.permissions.includes(p),
+    );
 
   return (
     <div>

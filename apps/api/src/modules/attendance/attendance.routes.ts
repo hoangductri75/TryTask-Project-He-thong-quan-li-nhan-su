@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { companyDateString, toDateOnlyUtc } from '../../config/time.js';
 import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
-import { authenticate, requireRole } from '../../middlewares/auth.js';
+import { authenticate } from '../../middlewares/auth.js';
+import { orgOf, requireOrg } from '../orgs/access.js';
 
 const dateString = z
   .string()
@@ -55,17 +56,17 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 // Hồ sơ nhân viên gắn với tài khoản đang đăng nhập
-function findMyEmployee(userId: string) {
-  return prisma.employee.findUnique({
-    where: { userId },
+function findMyEmployee(userId: string, orgId: string) {
+  return prisma.employee.findFirst({
+    where: { userId, orgId },
     select: { id: true, status: true },
   });
 }
 
 export async function attendanceRoutes(app: FastifyInstance) {
   // ===== Trạng thái chấm công hôm nay của tôi =====
-  app.get('/attendance/today', { preHandler: authenticate }, async (request, reply) => {
-    const me = await findMyEmployee(request.user.sub);
+  app.get('/attendance/today', { preHandler: [authenticate, requireOrg()] }, async (request, reply) => {
+    const me = await findMyEmployee(request.user.sub, orgOf(request).orgId);
     if (!me) {
       return reply.code(404).send({ message: 'Tai khoan chua lien ket ho so nhan vien' });
     }
@@ -84,8 +85,8 @@ export async function attendanceRoutes(app: FastifyInstance) {
   });
 
   // ===== Vào ca =====
-  app.post('/attendance/check-in', { preHandler: authenticate }, async (request, reply) => {
-    const me = await findMyEmployee(request.user.sub);
+  app.post('/attendance/check-in', { preHandler: [authenticate, requireOrg()] }, async (request, reply) => {
+    const me = await findMyEmployee(request.user.sub, orgOf(request).orgId);
     if (!me) {
       return reply.code(404).send({ message: 'Tai khoan chua lien ket ho so nhan vien' });
     }
@@ -115,8 +116,8 @@ export async function attendanceRoutes(app: FastifyInstance) {
   });
 
   // ===== Ra ca =====
-  app.post('/attendance/check-out', { preHandler: authenticate }, async (request, reply) => {
-    const me = await findMyEmployee(request.user.sub);
+  app.post('/attendance/check-out', { preHandler: [authenticate, requireOrg()] }, async (request, reply) => {
+    const me = await findMyEmployee(request.user.sub, orgOf(request).orgId);
     if (!me) {
       return reply.code(404).send({ message: 'Tai khoan chua lien ket ho so nhan vien' });
     }
@@ -152,12 +153,12 @@ export async function attendanceRoutes(app: FastifyInstance) {
   });
 
   // ===== Lịch sử chấm công của tôi theo tháng =====
-  app.get('/attendance/me', { preHandler: authenticate }, async (request, reply) => {
+  app.get('/attendance/me', { preHandler: [authenticate, requireOrg()] }, async (request, reply) => {
     const parsed = monthQuery.safeParse(request.query);
     if (!parsed.success) {
       return reply.code(400).send(formatIssues(parsed.error));
     }
-    const me = await findMyEmployee(request.user.sub);
+    const me = await findMyEmployee(request.user.sub, orgOf(request).orgId);
     if (!me) {
       return reply.code(404).send({ message: 'Tai khoan chua lien ket ho so nhan vien' });
     }
@@ -182,7 +183,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
   // ===== Bảng chấm công toàn công ty theo ngày (chỉ ADMIN, HR) =====
   app.get(
     '/attendance',
-    { preHandler: [authenticate, requireRole('ADMIN', 'HR')] },
+    { preHandler: [authenticate, requireOrg('employees.view_all', 'employees.manage')] },
     async (request, reply) => {
       const parsed = dailyQuery.safeParse(request.query);
       if (!parsed.success) {
@@ -192,7 +193,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
       const [employees, records] = await Promise.all([
         prisma.employee.findMany({
-          where: { status: 'ACTIVE' },
+          where: { orgId: orgOf(request).orgId, status: 'ACTIVE' },
           orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
           take: 500, // giới hạn an toàn; sẽ phân trang khi công ty lớn hơn
           select: {
@@ -203,7 +204,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
           },
         }),
         prisma.attendanceRecord.findMany({
-          where: { workDate: toDateOnlyUtc(date) },
+          where: { workDate: toDateOnlyUtc(date), employee: { orgId: orgOf(request).orgId } },
           select: { employeeId: true, ...recordSelect },
         }),
       ]);

@@ -7,7 +7,7 @@ import { recordAudit } from '../../lib/audit.js';
 import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
 import { authenticate } from '../../middlewares/auth.js';
-import type { RoleName } from '../../middlewares/auth.js';
+import { orgOf, requireOrg } from '../orgs/access.js';
 
 // ===== Các câu thông báo lỗi (giao diện sẽ đổi sang tiếng Việt có dấu) =====
 const MSG = {
@@ -87,13 +87,27 @@ const commentSelect = {
   author: { select: { email: true, employee: { select: { fullName: true } } } },
 } as const;
 
-type Ctx = { userId: string; role: RoleName; employeeId: string | null };
+type Ctx = {
+  userId: string;
+  orgId: string;
+  isPrivileged: boolean; // chủ sở hữu hoặc có quyền quản lý nhân viên
+  isManager: boolean; // quản lý nhóm
+  employeeId: string | null;
+};
 
-const isPrivileged = (ctx: Ctx) => ctx.role === 'ADMIN' || ctx.role === 'HR';
+const isPrivileged = (ctx: Ctx) => ctx.isPrivileged;
 
-async function getCtx(userId: string, role: RoleName): Promise<Ctx> {
-  const me = await prisma.employee.findUnique({ where: { userId }, select: { id: true } });
-  return { userId, role, employeeId: me?.id ?? null };
+async function getCtx(request: FastifyRequest): Promise<Ctx> {
+  const userId = request.user.sub;
+  const access = orgOf(request);
+  const me = await prisma.employee.findFirst({
+    where: { userId, orgId: access.orgId },
+    select: { id: true },
+  });
+  const privileged = access.isOwner || access.permissions.has('tasks.view_all');
+  const manager =
+    privileged || access.permissions.has('tasks.view_team');
+  return { userId, orgId: access.orgId, isPrivileged: privileged, isManager: manager, employeeId: me?.id ?? null };
 }
 
 // Quyền của người đang gọi đối với một công việc cụ thể
@@ -101,7 +115,7 @@ function flags(t: TaskRow, ctx: Ctx) {
   const isCreator = t.creatorUserId === ctx.userId;
   const isAssignee = ctx.employeeId !== null && t.assignee?.id === ctx.employeeId;
   const manages =
-    ctx.role === 'MANAGER' && ctx.employeeId !== null && t.assignee?.managerId === ctx.employeeId;
+    ctx.isManager && ctx.employeeId !== null && t.assignee?.managerId === ctx.employeeId;
   const privileged = isPrivileged(ctx);
 
   const canEdit = isCreator || manages || privileged;
@@ -135,7 +149,7 @@ function serialize(t: TaskRow, ctx: Ctx) {
 // Kiểm tra người gọi có được giao việc cho nhân viên này không
 async function checkAssignable(ctx: Ctx, assigneeId: string): Promise<string | null> {
   const target = await prisma.employee.findUnique({
-    where: { id: assigneeId },
+    where: { id: assigneeId, orgId: ctx.orgId },
     select: { id: true, status: true, managerId: true },
   });
   if (!target) return MSG.assigneeNotFound;
@@ -143,7 +157,7 @@ async function checkAssignable(ctx: Ctx, assigneeId: string): Promise<string | n
 
   if (isPrivileged(ctx)) return null; // HR, ADMIN: giao cho bất kỳ ai
   if (ctx.employeeId === target.id) return null; // tự giao cho mình
-  if (ctx.role === 'MANAGER' && ctx.employeeId !== null && target.managerId === ctx.employeeId) {
+  if (ctx.isManager && ctx.employeeId !== null && target.managerId === ctx.employeeId) {
     return null; // quản lý giao cho cấp dưới trực tiếp
   }
   return MSG.cannotAssign;
@@ -164,33 +178,33 @@ async function notify(
     ];
     if (targets.length === 0) return;
     await prisma.notification.createMany({
-      data: targets.map((userId) => ({ userId, type: 'TASK', title, taskId })),
+      data: targets.map((userId) => ({ userId, orgId: orgOf(request).orgId, type: 'TASK', title, taskId })),
     });
   } catch (err) {
     request.log.error({ err }, 'Khong tao duoc thong bao');
   }
 }
 
-function loadTask(id: string) {
-  return prisma.task.findUnique({ where: { id }, select: taskSelect });
+function loadTask(id: string, orgId: string) {
+  return prisma.task.findFirst({ where: { id, orgId }, select: taskSelect });
 }
 
 export async function taskRoutes(app: FastifyInstance) {
-  const auth = { preHandler: authenticate };
+  const auth = { preHandler: [authenticate, requireOrg()] };
 
   // ===== Danh sách người có thể được giao việc (theo quyền của người gọi) =====
   app.get('/tasks/assignees', auth, async (request) => {
-    const ctx = await getCtx(request.user.sub, request.user.role);
+    const ctx = await getCtx(request);
 
     let where: Prisma.EmployeeWhereInput;
     if (isPrivileged(ctx)) {
-      where = { status: 'ACTIVE' };
+      where = { orgId: ctx.orgId, status: 'ACTIVE' };
     } else if (ctx.employeeId === null) {
       return { assignees: [] };
-    } else if (ctx.role === 'MANAGER') {
-      where = { status: 'ACTIVE', OR: [{ id: ctx.employeeId }, { managerId: ctx.employeeId }] };
+    } else if (ctx.isManager) {
+      where = { orgId: ctx.orgId, status: 'ACTIVE', OR: [{ id: ctx.employeeId }, { managerId: ctx.employeeId }] };
     } else {
-      where = { status: 'ACTIVE', id: ctx.employeeId };
+      where = { orgId: ctx.orgId, status: 'ACTIVE', id: ctx.employeeId };
     }
 
     const rows = await prisma.employee.findMany({
@@ -209,14 +223,14 @@ export async function taskRoutes(app: FastifyInstance) {
       return reply.code(400).send(formatIssues(parsed.error));
     }
     const { view, status } = parsed.data;
-    const ctx = await getCtx(request.user.sub, request.user.role);
+    const ctx = await getCtx(request);
 
     let base: Prisma.TaskWhereInput;
     if (view === 'ALL') {
       if (!isPrivileged(ctx)) return reply.code(403).send({ message: MSG.noView });
       base = {};
     } else if (view === 'TEAM') {
-      if (ctx.role !== 'MANAGER' || ctx.employeeId === null) {
+      if (!ctx.isManager || ctx.employeeId === null) {
         return reply.code(403).send({ message: MSG.noView });
       }
       base = { assignee: { managerId: ctx.employeeId } };
@@ -228,7 +242,7 @@ export async function taskRoutes(app: FastifyInstance) {
         ],
       };
     }
-    const where: Prisma.TaskWhereInput = { ...base, ...(status ? { status } : {}) };
+    const where: Prisma.TaskWhereInput = { ...base, orgId: ctx.orgId, ...(status ? { status } : {}) };
 
     const orderBy: Prisma.TaskOrderByWithRelationInput[] = [
       { dueDate: { sort: 'asc', nulls: 'last' } },
@@ -245,9 +259,9 @@ export async function taskRoutes(app: FastifyInstance) {
     if (!params.success) {
       return reply.code(400).send({ message: 'ID khong hop le' });
     }
-    const ctx = await getCtx(request.user.sub, request.user.role);
+    const ctx = await getCtx(request);
 
-    const task = await loadTask(params.data.id);
+    const task = await loadTask(params.data.id, ctx.orgId);
     // Không xem được thì cũng báo "không tìm thấy" để không lộ công việc có tồn tại
     if (!task || !flags(task, ctx).canView) {
       return reply.code(404).send({ message: MSG.notFound });
@@ -278,7 +292,7 @@ export async function taskRoutes(app: FastifyInstance) {
       return reply.code(400).send(formatIssues(parsed.error));
     }
     const { title, description, priority, dueDate, assigneeId } = parsed.data;
-    const ctx = await getCtx(request.user.sub, request.user.role);
+    const ctx = await getCtx(request);
 
     // Nhân viên và quản lý cần có hồ sơ; HR và ADMIN có thể chưa có
     if (!isPrivileged(ctx) && ctx.employeeId === null) {
@@ -301,6 +315,7 @@ export async function taskRoutes(app: FastifyInstance) {
         priority: priority ?? 'MEDIUM',
         dueDate: dueDate ? toDateOnlyUtc(dueDate) : null,
         creatorUserId: ctx.userId,
+        orgId: ctx.orgId,
         assigneeId: assigneeId ?? null,
       },
       select: taskSelect,
@@ -328,9 +343,9 @@ export async function taskRoutes(app: FastifyInstance) {
       return reply.code(400).send(formatIssues(parsed.error));
     }
     const d = parsed.data;
-    const ctx = await getCtx(request.user.sub, request.user.role);
+    const ctx = await getCtx(request);
 
-    const existing = await loadTask(params.data.id);
+    const existing = await loadTask(params.data.id, ctx.orgId);
     if (!existing) {
       return reply.code(404).send({ message: MSG.notFound });
     }
@@ -400,9 +415,9 @@ export async function taskRoutes(app: FastifyInstance) {
       return reply.code(400).send(formatIssues(parsed.error));
     }
     const { status } = parsed.data;
-    const ctx = await getCtx(request.user.sub, request.user.role);
+    const ctx = await getCtx(request);
 
-    const existing = await loadTask(params.data.id);
+    const existing = await loadTask(params.data.id, ctx.orgId);
     if (!existing) {
       return reply.code(404).send({ message: MSG.notFound });
     }
@@ -442,9 +457,9 @@ export async function taskRoutes(app: FastifyInstance) {
     if (!params.success) {
       return reply.code(400).send({ message: 'ID khong hop le' });
     }
-    const ctx = await getCtx(request.user.sub, request.user.role);
+    const ctx = await getCtx(request);
 
-    const existing = await loadTask(params.data.id);
+    const existing = await loadTask(params.data.id, ctx.orgId);
     if (!existing) {
       return reply.code(404).send({ message: MSG.notFound });
     }
@@ -474,9 +489,9 @@ export async function taskRoutes(app: FastifyInstance) {
     if (!parsed.success) {
       return reply.code(400).send(formatIssues(parsed.error));
     }
-    const ctx = await getCtx(request.user.sub, request.user.role);
+    const ctx = await getCtx(request);
 
-    const existing = await loadTask(params.data.id);
+    const existing = await loadTask(params.data.id, ctx.orgId);
     if (!existing || !flags(existing, ctx).canView) {
       return reply.code(404).send({ message: MSG.notFound });
     }

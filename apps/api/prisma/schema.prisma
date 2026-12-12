@@ -105,11 +105,11 @@ model Position {
 
 model Employee {
   id           String         @id @default(uuid())
-  employeeCode String         @unique @map("employee_code")
+  employeeCode String         @map("employee_code")
   fullName     String         @map("full_name")
   dateOfBirth  DateTime?      @map("date_of_birth") @db.Date
   gender       Gender?
-  email        String         @unique
+  email        String
   phone        String?
   address      String?
   hireDate     DateTime       @map("hire_date") @db.Date
@@ -137,6 +137,8 @@ model Employee {
   orgId String?       @map("org_id")
   org   Organization? @relation(fields: [orgId], references: [id])
 
+  @@unique([orgId, employeeCode])
+  @@unique([orgId, email])
   @@index([orgId])
   @@map("employees")
 }
@@ -366,7 +368,7 @@ model SalaryItem {
 
 model PayrollPeriod {
   id                String        @id @default(uuid())
-  month             String        @unique
+  month             String
   standardDays      Int           @map("standard_days")
   status            PayrollStatus @default(DRAFT)
   createdByUserId   String        @map("created_by_user_id")
@@ -380,6 +382,7 @@ model PayrollPeriod {
   orgId String?       @map("org_id")
   org   Organization? @relation(fields: [orgId], references: [id])
 
+  @@unique([orgId, month])
   @@index([orgId])
   @@map("payroll_periods")
 }

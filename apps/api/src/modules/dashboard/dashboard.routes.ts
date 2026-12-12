@@ -3,16 +3,28 @@ import '@fastify/jwt';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { companyDateString, toDateOnlyUtc } from '../../config/time.js';
 import { prisma } from '../../lib/prisma.js';
-import { authenticate, requireRole } from '../../middlewares/auth.js';
+import { authenticate } from '../../middlewares/auth.js';
+import { orgOf, requireOrg } from '../orgs/access.js';
 
 export async function dashboardRoutes(app: FastifyInstance) {
   app.get(
     '/dashboard/stats',
-    { preHandler: [authenticate, requireRole('MANAGER', 'HR', 'ADMIN')] },
+    {
+      preHandler: [
+        authenticate,
+        requireOrg('leave.approve_team', 'leave.approve_all', 'employees.view_all', 'employees.manage'),
+      ],
+    },
     async (request, reply) => {
-      const isManager = request.user.role === 'MANAGER';
-      const me = await prisma.employee.findUnique({
-        where: { userId: request.user.sub },
+      const access = orgOf(request);
+      // Người xem được toàn tổ chức: chủ sở hữu hoặc có quyền xem/quản lý nhân viên; còn lại chỉ thấy nhóm của mình
+      const isManager = !(
+        access.isOwner ||
+        access.permissions.has('employees.view_all') ||
+        access.permissions.has('employees.manage')
+      );
+      const me = await prisma.employee.findFirst({
+        where: { userId: request.user.sub, orgId: access.orgId },
         select: { id: true },
       });
       if (isManager && !me) {
@@ -20,7 +32,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       }
 
       // Quản lý chỉ thấy số liệu của nhóm mình; HR và ADMIN thấy toàn công ty
-      const scope: Prisma.EmployeeWhereInput = isManager && me ? { managerId: me.id } : {};
+      const scope: Prisma.EmployeeWhereInput = isManager && me ? { orgId: access.orgId, managerId: me.id } : { orgId: access.orgId };
       const todayDate = toDateOnlyUtc(companyDateString());
 
       const [totalEmployees, activeEmployees, onLeaveToday, checkedInToday, pendingApprovals] =
@@ -52,6 +64,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       let byDepartment: { name: string; count: number }[] = [];
       if (!isManager) {
         const rows = await prisma.department.findMany({
+          where: { orgId: access.orgId },
           select: {
             name: true,
             _count: { select: { employees: { where: { status: 'ACTIVE' } } } },

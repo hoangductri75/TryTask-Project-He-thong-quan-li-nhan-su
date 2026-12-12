@@ -4,7 +4,8 @@ import { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
-import { authenticate, requireRole } from '../../middlewares/auth.js';
+import { authenticate } from '../../middlewares/auth.js';
+import { orgOf, requireOrg } from '../orgs/access.js';
 
 const listQuery = z.object({
   action: z.string().trim().max(50).optional(),
@@ -17,7 +18,7 @@ export async function auditRoutes(app: FastifyInstance) {
   // Chỉ ADMIN được xem. Cố ý KHÔNG có route sửa hoặc xóa nhật ký.
   app.get(
     '/audit-logs',
-    { preHandler: [authenticate, requireRole('ADMIN')] },
+    { preHandler: [authenticate, requireOrg('audit.view')] },
     async (request, reply) => {
       const parsed = listQuery.safeParse(request.query);
       if (!parsed.success) {
@@ -26,6 +27,7 @@ export async function auditRoutes(app: FastifyInstance) {
       const { action, search, page, pageSize } = parsed.data;
 
       const where: Prisma.AuditLogWhereInput = {
+        orgId: orgOf(request).orgId,
         ...(action ? { action } : {}),
         ...(search ? { actorEmail: { contains: search, mode: 'insensitive' } } : {}),
       };

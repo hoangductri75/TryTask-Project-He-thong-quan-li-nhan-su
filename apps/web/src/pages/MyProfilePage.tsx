@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '../api/http';
+import { useOrg } from '../org/useOrg';
 import { getMyEmployee } from '../api/employees';
 import type { Employee } from '../api/employees';
 import { formatDate, statusLabels } from '../utils/format';
@@ -11,8 +12,11 @@ const genderLabels = { MALE: 'Nam', FEMALE: 'Nữ', OTHER: 'Khác' } as const;
 
 export default function MyProfilePage() {
   const [state, setState] = useState<State>({ loading: true, employee: null, error: null });
+  const { current: currentOrg, loading: orgLoading } = useOrg();
+  const orgId = currentOrg?.id ?? null;
 
   useEffect(() => {
+    if (orgLoading || !orgId) return;
     let cancelled = false;
 
     getMyEmployee()
@@ -28,7 +32,7 @@ export default function MyProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [orgId, orgLoading]);
 
   const { loading, employee, error } = state;
 

@@ -4,7 +4,7 @@ import { Plus, Search } from 'lucide-react';
 import { isAbortError } from '../api/http';
 import { changeTaskStatus, listTasks } from '../api/tasks';
 import type { Task, TaskStatus, TaskView } from '../api/tasks';
-import { useAuth } from '../auth/useAuth';
+import { useOrg } from '../org/useOrg';
 import TaskBoard from '../components/TaskBoard';
 import TaskDetailModal from '../components/TaskDetailModal';
 import TaskFormModal from '../components/TaskFormModal';
@@ -17,8 +17,8 @@ type Mode = 'list' | 'board';
 type Loaded = { key: string; tasks: Task[]; error: string | null };
 
 export default function TasksPage() {
-  const { user } = useAuth();
-  const role = user?.role;
+  const { current } = useOrg();
+  const perms = current?.permissions ?? [];
 
   // Hộp chi tiết mở theo địa chỉ ?open=<id>, nên bấm vào thông báo cũng mở được công việc
   const [searchParams, setSearchParams] = useSearchParams();
@@ -73,8 +73,8 @@ export default function TasksPage() {
   const errorMessage = !loading ? (result?.error ?? null) : null;
 
   const views: { value: TaskView; label: string }[] = [{ value: 'MINE', label: 'Của tôi' }];
-  if (role === 'MANAGER') views.push({ value: 'TEAM', label: 'Nhóm của tôi' });
-  if (role === 'ADMIN' || role === 'HR') views.push({ value: 'ALL', label: 'Tất cả' });
+  if (perms.includes('tasks.view_team')) views.push({ value: 'TEAM', label: 'Nhóm của tôi' });
+  if (perms.includes('tasks.view_all')) views.push({ value: 'ALL', label: 'Tất cả' });
 
   const openDetail = (id: string) => setSearchParams({ open: id });
   const closeDetail = () => setSearchParams({}, { replace: true });

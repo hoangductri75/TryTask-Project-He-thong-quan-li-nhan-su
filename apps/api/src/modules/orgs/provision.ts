@@ -2,10 +2,12 @@ import { prisma } from '../../lib/prisma.js';
 import { OWNER_ROLE_NAME, ROLE_TEMPLATES, templateNameForLegacyRole } from './permissions.js';
 
 // Tạo một tổ chức cùng các mẫu vai trò; nếu có ownerUserId thì người đó là Chủ sở hữu
+// (và có hồ sơ nhân viên của chính mình trong tổ chức, nếu chưa có hồ sơ ở nơi khác)
 export async function createOrgWithTemplates(input: {
   name: string;
   isDefault?: boolean;
   ownerUserId?: string;
+  ownerName?: string;
 }) {
   return prisma.$transaction(async (tx) => {
     const org = await tx.organization.create({
@@ -34,6 +36,24 @@ export async function createOrgWithTemplates(input: {
       await tx.membership.create({
         data: { orgId: org.id, userId: input.ownerUserId, roleId: ownerRoleId },
       });
+
+      // Hiện mỗi tài khoản chỉ gắn được một hồ sơ nhân viên: đã có thì bỏ qua
+      const owner = await tx.user.findUnique({
+        where: { id: input.ownerUserId },
+        select: { email: true, employee: { select: { id: true } } },
+      });
+      if (owner && !owner.employee) {
+        await tx.employee.create({
+          data: {
+            orgId: org.id,
+            employeeCode: 'NV0001',
+            fullName: input.ownerName?.trim() || owner.email.split('@')[0],
+            email: owner.email,
+            hireDate: new Date(),
+            userId: input.ownerUserId,
+          },
+        });
+      }
     }
 
     return org;

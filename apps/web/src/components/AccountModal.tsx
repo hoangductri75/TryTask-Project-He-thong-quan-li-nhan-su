@@ -4,7 +4,7 @@ import { ApiError } from '../api/http';
 import { createAccount } from '../api/employees';
 import type { CreatedAccount, Employee } from '../api/employees';
 import type { Role } from '../api/auth';
-import { useAuth } from '../auth/useAuth';
+import { useOrg } from '../org/useOrg';
 import { roleLabels } from '../config/navigation';
 import './EmployeeFormModal.css';
 
@@ -23,12 +23,12 @@ const serverTexts: Record<string, string> = {
 };
 
 export default function AccountModal({ employee, onClose, onCreated }: Props) {
-  const { user } = useAuth();
+  const { current: currentOrg } = useOrg();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   // ADMIN cấp được mọi vai trò; HR chỉ cấp Nhân viên hoặc Quản lý
   const allowedRoles: Role[] =
-    user?.role === 'ADMIN' ? ['EMPLOYEE', 'MANAGER', 'HR', 'ADMIN'] : ['EMPLOYEE', 'MANAGER'];
+    currentOrg?.isOwner ? ['EMPLOYEE', 'MANAGER', 'HR', 'ADMIN'] : ['EMPLOYEE', 'MANAGER'];
 
   const [role, setRole] = useState<Role>('EMPLOYEE');
   const [saving, setSaving] = useState(false);

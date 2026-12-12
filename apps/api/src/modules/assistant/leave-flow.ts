@@ -16,6 +16,14 @@ const drafts = new Map<string, { at: number; plan: LeavePlan }>();
 
 const LEAVE_PAGE = { label: 'Mở trang Nghỉ phép', to: '/leave' };
 
+// Tổ chức đang chọn của từng người hỏi, để gửi đơn vào đúng tổ chức
+const orgByUser = new Map<string, string>();
+export function rememberOrg(userId: string, header: string | string[] | undefined): void {
+  const value = Array.isArray(header) ? header[0] : header;
+  if (value) orgByUser.set(userId, value);
+  else orgByUser.delete(userId);
+}
+
 const CONFIRM = new Set(['xac nhan', 'dong y', 'gui don', 'gui di', 'gui', 'ok', 'oke', 'yes', 'co', 'vang']);
 const CANCEL = new Set(['huy', 'huy don', 'khong', 'thoi', 'bo', 'bo qua', 'khong gui', 'thoi khong']);
 
@@ -111,7 +119,7 @@ export async function handleDraftReply(
   const response = await app.inject({
     method: 'POST',
     url,
-    headers: { authorization },
+    headers: { authorization, ...(orgByUser.get(userId) ? { 'x-org-id': orgByUser.get(userId) as string } : {}) },
     payload: { type: plan.type, startDate: plan.start, endDate: plan.end, reason: plan.reason },
   });
   log.info({ status: response.statusCode }, 'Tro ly gui don nghi');

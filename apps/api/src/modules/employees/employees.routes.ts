@@ -5,7 +5,8 @@ import { recordAudit } from '../../lib/audit.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
-import { authenticate, requireRole } from '../../middlewares/auth.js';
+import { authenticate } from '../../middlewares/auth.js';
+import { orgOf, requireOrg } from '../orgs/access.js';
 
 const idParams = z.object({ id: z.string().uuid() });
 
@@ -101,10 +102,11 @@ export function serialize({ userId, dateOfBirth, hireDate, ...rest }: EmployeeRo
   };
 }
 
-// ===== Các hàm kiểm tra dùng chung =====
+// ===== Các hàm kiểm tra dùng chung (luôn trong phạm vi MỘT tổ chức) =====
 
-// Mã nhân viên và email không được trùng với người khác
+// Mã nhân viên và email không được trùng với người khác TRONG CÙNG tổ chức
 async function findConflict(
+  orgId: string,
   employeeCode: string | undefined,
   email: string | undefined,
   excludeId?: string,
@@ -115,7 +117,7 @@ async function findConflict(
   if (or.length === 0) return null;
 
   const found = await prisma.employee.findFirst({
-    where: { OR: or, ...(excludeId ? { NOT: { id: excludeId } } : {}) },
+    where: { orgId, OR: or, ...(excludeId ? { NOT: { id: excludeId } } : {}) },
     select: { employeeCode: true, email: true },
   });
   if (!found) return null;
@@ -123,29 +125,32 @@ async function findConflict(
   return 'Email da duoc su dung';
 }
 
-// Phòng ban, chức vụ, quản lý được chọn phải có thật
-async function checkReferences(refs: {
-  departmentId?: string | null;
-  positionId?: string | null;
-  managerId?: string | null;
-}): Promise<string | null> {
+// Phòng ban, chức vụ, quản lý được chọn phải có thật và thuộc cùng tổ chức
+async function checkReferences(
+  orgId: string,
+  refs: {
+    departmentId?: string | null;
+    positionId?: string | null;
+    managerId?: string | null;
+  },
+): Promise<string | null> {
   if (refs.departmentId) {
-    const row = await prisma.department.findUnique({
-      where: { id: refs.departmentId },
+    const row = await prisma.department.findFirst({
+      where: { id: refs.departmentId, orgId },
       select: { id: true },
     });
     if (!row) return 'Phong ban khong ton tai';
   }
   if (refs.positionId) {
-    const row = await prisma.position.findUnique({
-      where: { id: refs.positionId },
+    const row = await prisma.position.findFirst({
+      where: { id: refs.positionId, orgId },
       select: { id: true },
     });
     if (!row) return 'Chuc vu khong ton tai';
   }
   if (refs.managerId) {
-    const row = await prisma.employee.findUnique({
-      where: { id: refs.managerId },
+    const row = await prisma.employee.findFirst({
+      where: { id: refs.managerId, orgId },
       select: { id: true },
     });
     if (!row) return 'Nguoi quan ly khong ton tai';
@@ -167,20 +172,38 @@ async function managerWouldCreateCycle(employeeId: string, newManagerId: string)
   return false;
 }
 
+// Đã đạt số nhân viên tối đa của gói chưa? (tổ chức demo mặc định không giới hạn)
+async function quotaError(orgId: string): Promise<string | null> {
+  const org = await prisma.organization.findUnique({
+    where: { id: orgId },
+    select: { isDefault: true, maxEmployees: true },
+  });
+  if (!org || org.isDefault) return null;
+  const active = await prisma.employee.count({ where: { orgId, status: { not: 'RESIGNED' } } });
+  if (active >= org.maxEmployees) {
+    return `Da dat gioi han ${org.maxEmployees} nhan vien cua goi. Vui long nang cap goi de them nhan vien.`;
+  }
+  return null;
+}
+
 export async function employeeRoutes(app: FastifyInstance) {
-  // Hiện tại chỉ ADMIN và HR được dùng nhóm API này
-  const guard = { preHandler: [authenticate, requireRole('ADMIN', 'HR')] };
+  // Xem: cần quyền xem tất cả hoặc quản lý nhân viên. Sửa/thêm: cần quyền quản lý nhân viên.
+  const readGuard = {
+    preHandler: [authenticate, requireOrg('employees.view_all', 'employees.manage')],
+  };
+  const writeGuard = { preHandler: [authenticate, requireOrg('employees.manage')] };
 
   // ===== Danh sách: tìm kiếm, lọc, phân trang =====
-  app.get('/employees', guard, async (request, reply) => {
+  app.get('/employees', readGuard, async (request, reply) => {
+    const { orgId } = orgOf(request);
     const parsed = listQuery.safeParse(request.query);
     if (!parsed.success) {
       return reply.code(400).send(formatIssues(parsed.error));
     }
     const { search, departmentId, positionId, status, page, pageSize } = parsed.data;
 
-    // Ghép dần điều kiện lọc: có điều kiện nào thì thêm điều kiện đó
     const where: Prisma.EmployeeWhereInput = {
+      orgId,
       ...(search
         ? {
             OR: [
@@ -200,7 +223,6 @@ export async function employeeRoutes(app: FastifyInstance) {
       prisma.employee.findMany({
         where,
         select: employeeSelect,
-        // Thêm id làm tiêu chí phụ để thứ tự ổn định giữa các trang
         orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -217,14 +239,15 @@ export async function employeeRoutes(app: FastifyInstance) {
   });
 
   // ===== Chi tiết một nhân viên =====
-  app.get('/employees/:id', guard, async (request, reply) => {
+  app.get('/employees/:id', readGuard, async (request, reply) => {
+    const { orgId } = orgOf(request);
     const params = idParams.safeParse(request.params);
     if (!params.success) {
       return reply.code(400).send({ message: 'ID khong hop le' });
     }
 
-    const row = await prisma.employee.findUnique({
-      where: { id: params.data.id },
+    const row = await prisma.employee.findFirst({
+      where: { id: params.data.id, orgId },
       select: employeeSelect,
     });
     if (!row) {
@@ -235,25 +258,32 @@ export async function employeeRoutes(app: FastifyInstance) {
   });
 
   // ===== Thêm nhân viên =====
-  app.post('/employees', guard, async (request, reply) => {
+  app.post('/employees', writeGuard, async (request, reply) => {
+    const { orgId } = orgOf(request);
     const parsed = createSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send(formatIssues(parsed.error));
     }
     const data = parsed.data;
 
-    const conflict = await findConflict(data.employeeCode, data.email);
+    const quota = await quotaError(orgId);
+    if (quota) {
+      return reply.code(403).send({ message: quota, code: 'EMPLOYEE_LIMIT' });
+    }
+
+    const conflict = await findConflict(orgId, data.employeeCode, data.email);
     if (conflict) {
       return reply.code(409).send({ message: conflict });
     }
 
-    const refError = await checkReferences(data);
+    const refError = await checkReferences(orgId, data);
     if (refError) {
       return reply.code(400).send({ message: refError });
     }
 
     const created = await prisma.employee.create({
       data: {
+        orgId,
         employeeCode: data.employeeCode,
         fullName: data.fullName,
         email: data.email,
@@ -269,7 +299,7 @@ export async function employeeRoutes(app: FastifyInstance) {
       },
       select: employeeSelect,
     });
-        await recordAudit(request, {
+    await recordAudit(request, {
       action: 'EMPLOYEE_CREATED',
       entityType: 'Employee',
       entityId: created.id,
@@ -279,7 +309,8 @@ export async function employeeRoutes(app: FastifyInstance) {
   });
 
   // ===== Sửa nhân viên (kể cả đổi trạng thái) =====
-  app.patch('/employees/:id', guard, async (request, reply) => {
+  app.patch('/employees/:id', writeGuard, async (request, reply) => {
+    const { orgId } = orgOf(request);
     const params = idParams.safeParse(request.params);
     if (!params.success) {
       return reply.code(400).send({ message: 'ID khong hop le' });
@@ -292,20 +323,28 @@ export async function employeeRoutes(app: FastifyInstance) {
     const { id } = params.data;
     const d = parsed.data;
 
-    const existing = await prisma.employee.findUnique({
-      where: { id },
-      select: { id: true, userId: true },
+    const existing = await prisma.employee.findFirst({
+      where: { id, orgId },
+      select: { id: true, userId: true, status: true },
     });
     if (!existing) {
       return reply.code(404).send({ message: 'Khong tim thay nhan vien' });
     }
 
-    const conflict = await findConflict(d.employeeCode, d.email, id);
+    // Đưa người đã nghỉ trở lại làm việc cũng tính vào giới hạn của gói
+    if (existing.status === 'RESIGNED' && d.status && d.status !== 'RESIGNED') {
+      const quota = await quotaError(orgId);
+      if (quota) {
+        return reply.code(403).send({ message: quota, code: 'EMPLOYEE_LIMIT' });
+      }
+    }
+
+    const conflict = await findConflict(orgId, d.employeeCode, d.email, id);
     if (conflict) {
       return reply.code(409).send({ message: conflict });
     }
 
-    const refError = await checkReferences(d);
+    const refError = await checkReferences(orgId, d);
     if (refError) {
       return reply.code(400).send({ message: refError });
     }
@@ -320,6 +359,11 @@ export async function employeeRoutes(app: FastifyInstance) {
           .send({ message: 'Khong the chon cap duoi (truc tiep hoac gian tiep) lam nguoi quan ly' });
       }
     }
+
+    const orgInfo = await prisma.organization.findUnique({
+      where: { id: orgId },
+      select: { isDefault: true },
+    });
 
     // undefined = giữ nguyên, null = xóa giá trị, có giá trị = cập nhật
     const data: Prisma.EmployeeUncheckedUpdateInput = {
@@ -338,22 +382,32 @@ export async function employeeRoutes(app: FastifyInstance) {
       managerId: d.managerId,
     };
 
-    // Transaction: các thao tác bên trong cùng thành công hoặc cùng bị hủy
     const updated = await prisma.$transaction(async (tx) => {
       const row = await tx.employee.update({ where: { id }, data, select: employeeSelect });
 
-      // Nghỉ việc: khóa tài khoản đăng nhập và thu hồi mọi phiên đang mở
+      // Nghỉ việc: thu hồi quyền vào tổ chức này
       if (d.status === 'RESIGNED' && existing.userId) {
-        await tx.user.update({ where: { id: existing.userId }, data: { isActive: false } });
-        await tx.refreshToken.updateMany({
-          where: { userId: existing.userId, revokedAt: null },
-          data: { revokedAt: new Date() },
-        });
+        let deactivate = !!orgInfo?.isDefault; // tổ chức mặc định: giữ cách cũ (khóa tài khoản)
+        if (!orgInfo?.isDefault) {
+          // Tổ chức thường: chỉ gỡ khỏi tổ chức này (trừ chủ sở hữu); khóa tài khoản nếu không còn tổ chức nào
+          await tx.membership.deleteMany({
+            where: { orgId, userId: existing.userId, role: { isOwner: false } },
+          });
+          const remaining = await tx.membership.count({ where: { userId: existing.userId } });
+          deactivate = remaining === 0;
+        }
+        if (deactivate) {
+          await tx.user.update({ where: { id: existing.userId }, data: { isActive: false } });
+          await tx.refreshToken.updateMany({
+            where: { userId: existing.userId, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+        }
       }
 
       return row;
     });
-      await recordAudit(request, {
+    await recordAudit(request, {
       action: 'EMPLOYEE_UPDATED',
       entityType: 'Employee',
       entityId: id,

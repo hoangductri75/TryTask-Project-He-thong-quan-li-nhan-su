@@ -60,7 +60,7 @@ async function main() {
     const day = String((i % 27) + 1).padStart(2, '0');
 
     await prisma.employee.upsert({
-      where: { employeeCode: code },
+      where: { orgId_employeeCode: { orgId: org.id, employeeCode: code } },
       update: {},
       create: {
         employeeCode: code,

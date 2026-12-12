@@ -6,7 +6,8 @@ import { companyDateString } from '../../config/time.js';
 import { recordAudit } from '../../lib/audit.js';
 import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
-import { authenticate, requireRole } from '../../middlewares/auth.js';
+import { authenticate } from '../../middlewares/auth.js';
+import { orgOf, requireOrg } from '../orgs/access.js';
 import { computePayslip, monthRange, weekdaysBetween, weekdaysInMonth } from './payroll-calc.js';
 import type { SalaryItemInput } from './payroll-calc.js';
 
@@ -105,8 +106,11 @@ function addTo(map: Map<string, Set<string>>, key: string, values: string[]) {
 }
 
 export async function payrollRoutes(app: FastifyInstance) {
-  const adminHr = { preHandler: [authenticate, requireRole('ADMIN', 'HR')] };
-  const adminOnly = { preHandler: [authenticate, requireRole('ADMIN')] };
+  const adminHr = {
+    preHandler: [authenticate, requireOrg('payroll.view', 'payroll.manage', 'payroll.finalize')],
+  };
+  const manageGuard = { preHandler: [authenticate, requireOrg('payroll.manage')] };
+  const adminOnly = { preHandler: [authenticate, requireOrg('payroll.finalize')] };
 
   // Dữ liệu lương không được lưu trong bộ nhớ đệm của trình duyệt hay máy trung gian
   app.addHook('onRequest', async (_request, reply) => {
@@ -114,8 +118,9 @@ export async function payrollRoutes(app: FastifyInstance) {
   });
 
   // ===== Danh sách kỳ lương =====
-  app.get('/payroll/periods', adminHr, async () => {
+  app.get('/payroll/periods', adminHr, async (request) => {
     const rows = await prisma.payrollPeriod.findMany({
+      where: { orgId: orgOf(request).orgId },
       orderBy: { month: 'desc' },
       take: 60,
       select: {
@@ -143,7 +148,7 @@ export async function payrollRoutes(app: FastifyInstance) {
   });
 
   // ===== Tạo kỳ lương mới (bản nháp) =====
-  app.post('/payroll/periods', adminHr, async (request, reply) => {
+  app.post('/payroll/periods', manageGuard, async (request, reply) => {
     const parsed = createSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send(formatIssues(parsed.error));
@@ -159,7 +164,7 @@ export async function payrollRoutes(app: FastifyInstance) {
 
     try {
       const created = await prisma.payrollPeriod.create({
-        data: { month, standardDays, createdByUserId: request.user.sub },
+        data: { orgId: orgOf(request).orgId, month, standardDays, createdByUserId: request.user.sub },
         select: { id: true, month: true, standardDays: true, status: true },
       });
 
@@ -180,7 +185,7 @@ export async function payrollRoutes(app: FastifyInstance) {
   });
 
   // ===== Sửa ngày công chuẩn (chỉ khi còn là bản nháp) =====
-  app.patch('/payroll/periods/:id', adminHr, async (request, reply) => {
+  app.patch('/payroll/periods/:id', manageGuard, async (request, reply) => {
     const params = idParams.safeParse(request.params);
     if (!params.success) {
       return reply.code(400).send({ message: 'ID khong hop le' });
@@ -191,7 +196,7 @@ export async function payrollRoutes(app: FastifyInstance) {
     }
 
     const period = await prisma.payrollPeriod.findUnique({
-      where: { id: params.data.id },
+      where: { id: params.data.id, orgId: orgOf(request).orgId },
       select: { id: true, month: true, status: true },
     });
     if (!period) {
@@ -217,14 +222,14 @@ export async function payrollRoutes(app: FastifyInstance) {
   });
 
   // ===== Tính lương: tạo (hoặc tạo lại) phiếu lương từ dữ liệu chấm công và nghỉ phép =====
-  app.post('/payroll/periods/:id/generate', adminHr, async (request, reply) => {
+  app.post('/payroll/periods/:id/generate', manageGuard, async (request, reply) => {
     const params = idParams.safeParse(request.params);
     if (!params.success) {
       return reply.code(400).send({ message: 'ID khong hop le' });
     }
 
     const period = await prisma.payrollPeriod.findUnique({
-      where: { id: params.data.id },
+      where: { id: params.data.id, orgId: orgOf(request).orgId },
       select: { id: true, month: true, standardDays: true, status: true },
     });
     if (!period) {
@@ -239,7 +244,7 @@ export async function payrollRoutes(app: FastifyInstance) {
 
     // Nhân viên có cấu hình lương và đã vào làm trước hoặc trong tháng này
     const profiles = await prisma.salaryProfile.findMany({
-      where: { employee: { hireDate: { lt: end } } },
+      where: { employee: { orgId: orgOf(request).orgId, hireDate: { lt: end } } },
       take: 2000,
       select: {
         baseSalary: true,
@@ -356,7 +361,7 @@ export async function payrollRoutes(app: FastifyInstance) {
     }
 
     const period = await prisma.payrollPeriod.findUnique({
-      where: { id: params.data.id },
+      where: { id: params.data.id, orgId: orgOf(request).orgId },
       select: {
         id: true,
         month: true,
@@ -400,6 +405,7 @@ export async function payrollRoutes(app: FastifyInstance) {
         await prisma.notification.createMany({
           data: userIds.map((userId) => ({
             userId,
+            orgId: orgOf(request).orgId,
             type: 'PAYROLL',
             title: `Phiếu lương tháng ${period.month} đã sẵn sàng`,
           })),
@@ -427,7 +433,7 @@ export async function payrollRoutes(app: FastifyInstance) {
     }
 
     const period = await prisma.payrollPeriod.findUnique({
-      where: { id: params.data.id },
+      where: { id: params.data.id, orgId: orgOf(request).orgId },
       select: {
         id: true,
         month: true,
@@ -476,7 +482,7 @@ export async function payrollRoutes(app: FastifyInstance) {
     }
 
     const period = await prisma.payrollPeriod.findUnique({
-      where: { id: params.data.id },
+      where: { id: params.data.id, orgId: orgOf(request).orgId },
       select: {
         id: true,
         month: true,
@@ -535,9 +541,9 @@ export async function payrollRoutes(app: FastifyInstance) {
   });
 
   // ===== Phiếu lương của chính tôi (chỉ các kỳ đã chốt) =====
-  app.get('/payroll/me', { preHandler: authenticate }, async (request, reply) => {
-    const me = await prisma.employee.findUnique({
-      where: { userId: request.user.sub },
+  app.get('/payroll/me', { preHandler: [authenticate, requireOrg()] }, async (request, reply) => {
+    const me = await prisma.employee.findFirst({
+      where: { userId: request.user.sub, orgId: orgOf(request).orgId },
       select: { id: true },
     });
     if (!me) {

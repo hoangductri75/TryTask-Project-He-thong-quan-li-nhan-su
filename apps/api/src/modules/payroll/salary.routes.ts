@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { recordAudit } from '../../lib/audit.js';
 import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
-import { authenticate, requireRole } from '../../middlewares/auth.js';
+import { authenticate } from '../../middlewares/auth.js';
+import { orgOf, requireOrg } from '../orgs/access.js';
 import { LIMITS, computeLines } from './payroll-calc.js';
 
 const MSG = {
@@ -50,7 +51,8 @@ async function loadProfile(employeeId: string) {
 }
 
 export async function salaryRoutes(app: FastifyInstance) {
-  const adminHr = { preHandler: [authenticate, requireRole('ADMIN', 'HR')] };
+  const adminHr = { preHandler: [authenticate, requireOrg('payroll.view', 'payroll.manage')] };
+  const manageGuard = { preHandler: [authenticate, requireOrg('payroll.manage')] };
 
   // Dữ liệu lương không được lưu trong bộ nhớ đệm của trình duyệt hay máy trung gian
   app.addHook('onRequest', async (_request, reply) => {
@@ -65,7 +67,7 @@ export async function salaryRoutes(app: FastifyInstance) {
     }
 
     const employee = await prisma.employee.findUnique({
-      where: { id: params.data.employeeId },
+      where: { id: params.data.employeeId, orgId: orgOf(request).orgId },
       select: { id: true, fullName: true, employeeCode: true },
     });
     if (!employee) {
@@ -86,7 +88,7 @@ export async function salaryRoutes(app: FastifyInstance) {
   });
 
   // ===== Đặt cấu hình lương (ADMIN, HR; không tự sửa của chính mình) =====
-  app.put('/payroll/salary/:employeeId', adminHr, async (request, reply) => {
+  app.put('/payroll/salary/:employeeId', manageGuard, async (request, reply) => {
     const params = idParams.safeParse(request.params);
     if (!params.success) {
       return reply.code(400).send({ message: 'ID khong hop le' });
@@ -98,7 +100,7 @@ export async function salaryRoutes(app: FastifyInstance) {
     const { baseSalary, items } = parsed.data;
 
     const employee = await prisma.employee.findUnique({
-      where: { id: params.data.employeeId },
+      where: { id: params.data.employeeId, orgId: orgOf(request).orgId },
       select: { id: true, fullName: true, employeeCode: true, userId: true },
     });
     if (!employee) {

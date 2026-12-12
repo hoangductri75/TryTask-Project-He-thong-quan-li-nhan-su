@@ -13,7 +13,7 @@ import {
   updatePeriodDays,
 } from '../api/payroll';
 import type { Payslip, PeriodDetail, PeriodSummary } from '../api/payroll';
-import { useAuth } from '../auth/useAuth';
+import { useOrg } from '../org/useOrg';
 import PayslipModal from '../components/PayslipModal';
 import { formatVnd } from '../utils/money';
 import { formatMonth, payrollErrorText, periodStatusLabels } from '../utils/payrollLabels';
@@ -423,8 +423,8 @@ function PeriodDetailView(props: {
 type ListLoaded = { key: string; periods: PeriodSummary[]; error: string | null };
 
 export default function PayrollPage() {
-  const { user } = useAuth();
-  const canFinalize = user?.role === 'ADMIN';
+  const { current } = useOrg();
+  const canFinalize = !!current && current.permissions.includes('payroll.finalize');
 
   const [searchParams, setSearchParams] = useSearchParams();
   const periodId = searchParams.get('period');

@@ -9,7 +9,7 @@ import { aiEnabled, askAi, looksSensitive } from './ai.js';
 import { buildContext } from './context.js';
 import type { AiContext } from './context.js';
 import { FALLBACK, KNOWLEDGE, NO_PROFILE } from './knowledge.js';
-import { handleDraftReply, handleLeaveMessage } from './leave-flow.js';
+import { handleDraftReply, handleLeaveMessage, rememberOrg } from './leave-flow.js';
 import { answerAttendanceToday, answerLeaveBalance, answerMyLeaveRequests } from './lookups.js';
 import { getHistory, remember } from './memory.js';
 import { detectIntent, normalize } from './nlu.js';
@@ -185,6 +185,7 @@ export async function assistantRoutes(app: FastifyInstance) {
       }
 
       const message = parsed.data.message;
+      rememberOrg(request.user.sub, request.headers['x-org-id']);
       const resolved = await resolveAnswer(app, request.user.sub, request.headers.authorization, message, request.log);
 
       // Nhớ câu hỏi và câu trả lời (chỉ trong RAM, tối đa 15 phút); không nhớ câu nhạy cảm hay câu có dữ liệu cá nhân cố định

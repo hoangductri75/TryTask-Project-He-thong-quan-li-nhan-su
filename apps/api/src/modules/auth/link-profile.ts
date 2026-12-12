@@ -1,4 +1,5 @@
 import { prisma } from '../../lib/prisma.js';
+import { templateNameForLegacyRole } from '../orgs/permissions.js';
 
 type LinkableUser = {
   id: string;
@@ -8,7 +9,7 @@ type LinkableUser = {
 };
 
 // Gắn tài khoản tự đăng ký (đã xác minh email) vào hồ sơ nhân viên có CÙNG email, nếu hồ sơ đó chưa có tài khoản.
-// Trả true nếu vừa liên kết được.
+// Đồng thời thêm người đó vào tổ chức của hồ sơ với vai trò Nhân viên. Trả true nếu vừa liên kết được.
 export async function tryLinkProfileByEmail(user: LinkableUser): Promise<boolean> {
   // Chỉ áp dụng cho tài khoản tự đăng ký, và chỉ khi người đó đã chứng minh sở hữu email
   if (!user.selfRegistered || !user.emailVerifiedAt) return false;
@@ -21,7 +22,7 @@ export async function tryLinkProfileByEmail(user: LinkableUser): Promise<boolean
 
   const candidate = await prisma.employee.findFirst({
     where: { email: user.email, userId: null, status: { not: 'RESIGNED' } },
-    select: { id: true },
+    select: { id: true, orgId: true },
   });
   if (!candidate) return false;
 
@@ -30,5 +31,22 @@ export async function tryLinkProfileByEmail(user: LinkableUser): Promise<boolean
     where: { id: candidate.id, userId: null },
     data: { userId: user.id },
   });
-  return claimed.count === 1;
+  if (claimed.count !== 1) return false;
+
+  if (candidate.orgId) {
+    const role = await prisma.orgRole.findUnique({
+      where: { orgId_name: { orgId: candidate.orgId, name: templateNameForLegacyRole('EMPLOYEE') } },
+      select: { id: true },
+    });
+    if (role) {
+      try {
+        await prisma.membership.create({
+          data: { orgId: candidate.orgId, userId: user.id, roleId: role.id },
+        });
+      } catch {
+        // Đã là thành viên rồi
+      }
+    }
+  }
+  return true;
 }

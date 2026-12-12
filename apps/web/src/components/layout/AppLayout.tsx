@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Navigate, Outlet } from 'react-router';
+import { Navigate } from 'react-router';
+import OrgKeyedOutlet from '../OrgKeyedOutlet';
 import { useAuth } from '../../auth/useAuth';
 import OrgGate from '../OrgGate';
 import Header from './Header';
@@ -23,7 +24,7 @@ export default function AppLayout() {
         <main className="app-content">
           {/* Trang con (Dashboard, Nhân viên...) được chèn vào đây */}
           <OrgGate>
-            <Outlet />
+            <OrgKeyedOutlet />
           </OrgGate>
         </main>
       </div>

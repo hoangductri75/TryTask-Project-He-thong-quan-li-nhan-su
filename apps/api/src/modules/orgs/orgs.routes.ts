@@ -21,7 +21,10 @@ const orgParams = z.object({ orgId: z.string().uuid() });
 const roleParams = z.object({ orgId: z.string().uuid(), roleId: z.string().uuid() });
 const memberParams = z.object({ orgId: z.string().uuid(), userId: z.string().uuid() });
 
-const createOrgSchema = z.object({ name: z.string().trim().min(2).max(100) });
+const createOrgSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  ownerName: z.string().trim().min(1).max(100).optional(),
+});
 const renameSchema = z.object({ name: z.string().trim().min(2).max(100) });
 const roleBodySchema = z.object({
   name: z.string().trim().min(2).max(50),
@@ -101,6 +104,7 @@ export async function organizationRoutes(app: FastifyInstance) {
       const org = await createOrgWithTemplates({
         name: parsed.data.name,
         ownerUserId: request.user.sub,
+        ownerName: parsed.data.ownerName,
       });
 
       await recordAudit(request, {

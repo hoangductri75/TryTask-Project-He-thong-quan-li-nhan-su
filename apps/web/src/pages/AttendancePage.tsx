@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiError, isAbortError } from '../api/http';
 import { checkIn, checkOut, getDaily, getMonth, getToday } from '../api/attendance';
 import type { DailyResponse, MonthResponse, TodayStatus } from '../api/attendance';
-import { useAuth } from '../auth/useAuth';
+import { useOrg } from '../org/useOrg';
 import { formatDate, formatMinutes, formatTime } from '../utils/format';
 import './AttendancePage.css';
 
@@ -317,8 +317,10 @@ function DailySection() {
 }
 
 export default function AttendancePage() {
-  const { user } = useAuth();
-  const canViewAll = user?.role === 'ADMIN' || user?.role === 'HR';
+  const { current } = useOrg();
+  const canViewAll =
+    !!current &&
+    (current.permissions.includes('employees.view_all') || current.permissions.includes('employees.manage'));
 
   return (
     <div>

@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import { prisma } from './prisma.js';
+import { orgOf } from '../modules/orgs/access.js';
 
 type AuditEntry = {
   action: string; // mã hành động, ví dụ EMPLOYEE_CREATED
@@ -15,6 +16,13 @@ export async function recordAudit(request: FastifyRequest, entry: AuditEntry): P
   try {
     // Người thực hiện: ưu tiên giá trị truyền vào, nếu không thì lấy từ token đã xác thực
     const actorUserId = entry.actorUserId ?? request.user?.sub ?? null;
+
+    let orgId: string | null = null;
+    try {
+      orgId = orgOf(request)?.orgId ?? null;
+    } catch {
+      orgId = null; // route không gắn với tổ chức nào
+    }
 
     let actorEmail = entry.actorEmail ?? null;
     if (!actorEmail && actorUserId) {
@@ -34,6 +42,7 @@ export async function recordAudit(request: FastifyRequest, entry: AuditEntry): P
         entityId: entry.entityId ?? null,
         summary: entry.summary ? entry.summary.slice(0, 500) : null,
         ip: request.ip,
+        orgId,
       },
     });
   } catch (err) {

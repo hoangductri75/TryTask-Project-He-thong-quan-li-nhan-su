@@ -236,8 +236,11 @@ export default function EmployeeFormModal({
           next.managerId = 'Không thể chọn cấp dưới làm người quản lý (tạo vòng lặp).';
         }
 
+        const limit = msg.startsWith('Da dat gioi han')
+          ? 'Tổ chức đã đạt số nhân viên tối đa của gói. Hãy nâng cấp gói ở mục Gói và thanh toán để thêm nhân viên.'
+          : null;
         setErrors(next);
-        if (Object.keys(next).length === 0) setFormError(err.message);
+        if (Object.keys(next).length === 0) setFormError(limit ?? err.message);
       } else {
         setFormError('Đã xảy ra lỗi không xác định.');
       }
@@ -400,7 +403,7 @@ export default function EmployeeFormModal({
               error={err('status')}
               hint={
                 isEdit && values.status === 'RESIGNED'
-                  ? 'Chuyển sang "Đã nghỉ việc" sẽ khóa tài khoản đăng nhập của nhân viên (nếu có).'
+                  ? 'Chuyển sang "Đã nghỉ việc" sẽ gỡ nhân viên khỏi tổ chức này (nếu có tài khoản).'
                   : undefined
               }
             >

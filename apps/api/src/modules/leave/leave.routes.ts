@@ -6,7 +6,8 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { companyDateString, toDateOnlyUtc } from '../../config/time.js';
 import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
-import { authenticate, requireRole } from '../../middlewares/auth.js';
+import { authenticate } from '../../middlewares/auth.js';
+import { orgOf, requireOrg } from '../orgs/access.js';
 
 // ===== Quy định (tạm dùng chung cho mọi nhân viên) =====
 const ANNUAL_LEAVE_DAYS = 12; // số ngày phép năm
@@ -121,9 +122,9 @@ function countWeekdays(start: Date, end: Date): number {
 }
 
 // Hồ sơ nhân viên gắn với tài khoản đang đăng nhập
-function findMyEmployee(userId: string) {
-  return prisma.employee.findUnique({
-    where: { userId },
+function findMyEmployee(userId: string, orgId: string) {
+  return prisma.employee.findFirst({
+    where: { userId, orgId },
     select: { id: true, status: true },
   });
 }
@@ -158,15 +159,17 @@ async function annualBalance(employeeId: string, year: number) {
 
 export async function leaveRoutes(app: FastifyInstance) {
   // Chỉ MANAGER, HR, ADMIN được vào nhóm duyệt đơn
-  const approverGuard = { preHandler: [authenticate, requireRole('MANAGER', 'HR', 'ADMIN')] };
+  const approverGuard = {
+    preHandler: [authenticate, requireOrg('leave.approve_team', 'leave.approve_all')],
+  };
 
   // ===== Số ngày phép của tôi =====
-  app.get('/leave/balance', { preHandler: authenticate }, async (request, reply) => {
+  app.get('/leave/balance', { preHandler: [authenticate, requireOrg()] }, async (request, reply) => {
     const parsed = yearQuery.safeParse(request.query);
     if (!parsed.success) {
       return reply.code(400).send(formatIssues(parsed.error));
     }
-    const me = await findMyEmployee(request.user.sub);
+    const me = await findMyEmployee(request.user.sub, orgOf(request).orgId);
     if (!me) {
       return reply.code(404).send({ message: MSG.noProfile });
     }
@@ -176,8 +179,8 @@ export async function leaveRoutes(app: FastifyInstance) {
   });
 
   // ===== Danh sách yêu cầu của tôi (mới nhất trước) =====
-  app.get('/leave/me', { preHandler: authenticate }, async (request, reply) => {
-    const me = await findMyEmployee(request.user.sub);
+  app.get('/leave/me', { preHandler: [authenticate, requireOrg()] }, async (request, reply) => {
+    const me = await findMyEmployee(request.user.sub, orgOf(request).orgId);
     if (!me) {
       return reply.code(404).send({ message: MSG.noProfile });
     }
@@ -193,14 +196,14 @@ export async function leaveRoutes(app: FastifyInstance) {
   });
 
   // ===== Gửi yêu cầu nghỉ =====
-  app.post('/leave/requests', { preHandler: authenticate }, async (request, reply) => {
+  app.post('/leave/requests', { preHandler: [authenticate, requireOrg()] }, async (request, reply) => {
     const parsed = createSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send(formatIssues(parsed.error));
     }
     const { type, reason } = parsed.data;
 
-    const me = await findMyEmployee(request.user.sub);
+    const me = await findMyEmployee(request.user.sub, orgOf(request).orgId);
     if (!me) {
       return reply.code(404).send({ message: MSG.noProfile });
     }
@@ -273,18 +276,18 @@ export async function leaveRoutes(app: FastifyInstance) {
   });
 
   // ===== Hủy yêu cầu của chính mình (chỉ khi đang chờ duyệt) =====
-  app.post('/leave/requests/:id/cancel', { preHandler: authenticate }, async (request, reply) => {
+  app.post('/leave/requests/:id/cancel', { preHandler: [authenticate, requireOrg()] }, async (request, reply) => {
     const params = idParams.safeParse(request.params);
     if (!params.success) {
       return reply.code(400).send({ message: 'ID khong hop le' });
     }
-    const me = await findMyEmployee(request.user.sub);
+    const me = await findMyEmployee(request.user.sub, orgOf(request).orgId);
     if (!me) {
       return reply.code(404).send({ message: MSG.noProfile });
     }
 
     const existing = await prisma.leaveRequest.findUnique({
-      where: { id: params.data.id },
+      where: { id: params.data.id, employee: { orgId: orgOf(request).orgId } },
       select: { employeeId: true, status: true },
     });
     // Yêu cầu của người khác thì báo "không tìm thấy" (không tiết lộ là có tồn tại)
@@ -315,15 +318,17 @@ export async function leaveRoutes(app: FastifyInstance) {
     }
     const { status } = parsed.data;
 
-    const me = await findMyEmployee(request.user.sub); // ADMIN gốc có thể chưa có hồ sơ
-    const where: Prisma.LeaveRequestWhereInput = { status };
+    const me = await findMyEmployee(request.user.sub, orgOf(request).orgId); // ADMIN gốc có thể chưa có hồ sơ
+    const access = orgOf(request);
+    const canAll = access.isOwner || access.permissions.has('leave.approve_all');
+    const where: Prisma.LeaveRequestWhereInput = { status, employee: { orgId: access.orgId } };
 
-    if (request.user.role === 'MANAGER') {
+    if (!canAll) {
       if (!me) {
         return reply.code(404).send({ message: MSG.noProfile });
       }
       // Quản lý chỉ thấy yêu cầu của nhân viên mà mình quản lý trực tiếp
-      where.employee = { managerId: me.id };
+      where.employee = { orgId: access.orgId, managerId: me.id };
     }
     // Không ai thấy yêu cầu của chính mình trong hộp thư duyệt
     if (me) {
@@ -364,20 +369,21 @@ export async function leaveRoutes(app: FastifyInstance) {
     }
 
     const existing = await prisma.leaveRequest.findUnique({
-      where: { id: params.data.id },
+      where: { id: params.data.id, employee: { orgId: orgOf(request).orgId } },
       select: { id: true, status: true, employee: { select: { id: true, managerId: true } } },
     });
     if (!existing) {
       return reply.code(404).send({ message: MSG.notFound });
     }
 
-    const me = await findMyEmployee(request.user.sub);
+    const me = await findMyEmployee(request.user.sub, orgOf(request).orgId);
 
     // Phân quyền theo từng dòng dữ liệu
     if (me && existing.employee.id === me.id) {
       return reply.code(403).send({ message: MSG.selfApprove });
     }
-    if (request.user.role === 'MANAGER' && (!me || existing.employee.managerId !== me.id)) {
+    const canAllDecide = orgOf(request).isOwner || orgOf(request).permissions.has('leave.approve_all');
+    if (!canAllDecide && (!me || existing.employee.managerId !== me.id)) {
       return reply.code(403).send({ message: MSG.notManager });
     }
     if (existing.status !== 'PENDING') {
