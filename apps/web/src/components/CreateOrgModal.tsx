@@ -13,6 +13,7 @@ type Props = {
 export default function CreateOrgModal({ onClose, onCreated }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState('');
+  const [ownerName, setOwnerName] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,7 +35,7 @@ export default function CreateOrgModal({ onClose, onCreated }: Props) {
 
     setSaving(true);
     try {
-      const { org } = await createOrg(name.trim());
+      const { org } = await createOrg(name.trim(), ownerName.trim() || undefined);
       onCreated(org.id);
     } catch (err) {
       setError(orgErrorText(err));
@@ -79,6 +80,21 @@ export default function CreateOrgModal({ onClose, onCreated }: Props) {
             />
             <div className="field-hint">
               Bạn sẽ là Chủ sở hữu. Hệ thống tạo sẵn các vai trò mẫu để bạn sửa theo ý.
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="owner-name">Họ tên của bạn</label>
+            <input
+              id="owner-name"
+              className="input"
+              maxLength={100}
+              value={ownerName}
+              onChange={(e) => setOwnerName(e.target.value)}
+              disabled={saving}
+            />
+            <div className="field-hint">
+              Dùng làm tên hồ sơ nhân viên của bạn trong tổ chức này (để trống sẽ lấy theo email).
             </div>
           </div>
         </div>

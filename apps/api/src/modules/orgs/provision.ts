@@ -40,9 +40,9 @@ export async function createOrgWithTemplates(input: {
       // Hiện mỗi tài khoản chỉ gắn được một hồ sơ nhân viên: đã có thì bỏ qua
       const owner = await tx.user.findUnique({
         where: { id: input.ownerUserId },
-        select: { email: true, employee: { select: { id: true } } },
+        select: { email: true },
       });
-      if (owner && !owner.employee) {
+      if (owner) {
         await tx.employee.create({
           data: {
             orgId: org.id,
@@ -78,10 +78,10 @@ export async function ensureDefaultMembership(userId: string): Promise<void> {
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { role: true, selfRegistered: true, employee: { select: { id: true } } },
+    select: { role: true, selfRegistered: true, employees: { where: { orgId: org.id }, select: { id: true }, take: 1 } },
   });
   if (!user) return;
-  if (user.selfRegistered && !user.employee) return;
+  if (user.selfRegistered && user.employees.length === 0) return;
 
   const role = await prisma.orgRole.findUnique({
     where: { orgId_name: { orgId: org.id, name: templateNameForLegacyRole(user.role) } },

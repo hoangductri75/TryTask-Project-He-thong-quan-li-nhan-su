@@ -39,10 +39,10 @@ export async function listMyOrgs(signal?: AbortSignal): Promise<OrgSummary[]> {
   return data.orgs;
 }
 
-export function createOrg(name: string) {
+export function createOrg(name: string, ownerName?: string) {
   return apiFetch<{ org: { id: string; name: string } }>('/orgs', {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, ownerName }),
   });
 }
 

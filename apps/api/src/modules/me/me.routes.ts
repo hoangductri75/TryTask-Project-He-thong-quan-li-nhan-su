@@ -8,7 +8,10 @@ export async function meRoutes(app: FastifyInstance) {
   app.get('/me/employee', { preHandler: authenticate }, async (request, reply) => {
     // Tìm hồ sơ gắn với tài khoản đang đăng nhập (lấy từ token, không nhận ID từ client)
     const row = await prisma.employee.findFirst({
-      where: { userId: request.user.sub },
+      where: {
+        userId: request.user.sub,
+        ...(typeof request.headers['x-org-id'] === 'string' ? { orgId: request.headers['x-org-id'] } : {}),
+      },
       select: employeeSelect,
     });
     if (!row) {
