@@ -373,7 +373,7 @@ export async function organizationRoutes(app: FastifyInstance) {
         workPhone: true,
         joinedAt: true,
         role: { select: { id: true, name: true, isOwner: true } },
-        user: { select: { id: true, email: true, employee: { select: { fullName: true } } } },
+        user: { select: { id: true, email: true, employees: { select: { fullName: true }, take: 1 } } },
       },
     });
 
@@ -381,7 +381,7 @@ export async function organizationRoutes(app: FastifyInstance) {
       .map((m) => ({
         userId: m.user.id,
         email: m.user.email,
-        name: m.displayName ?? m.user.employee?.fullName ?? null,
+        name: m.displayName ?? m.user.employees[0]?.fullName ?? null,
         workEmail: m.workEmail,
         workPhone: m.workPhone,
         roleId: m.role.id,

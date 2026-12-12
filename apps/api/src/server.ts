@@ -27,6 +27,7 @@ import { assistantRoutes } from './modules/assistant/assistant.routes.js';
 import multipart from '@fastify/multipart';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 import { adminDeleteRoutes } from './modules/admin/admin-delete.routes.js';
+import { startExpiryReminders } from './modules/billing/expiry-reminder.js';
 import { orgStatusRoutes } from './modules/orgs/org-status.routes.js';
 import { billingRoutes } from './modules/billing/billing.routes.js';
 import { supportRoutes } from './modules/billing/support.routes.js';
@@ -103,6 +104,8 @@ await app.register(notificationRoutes);
 await app.register(salaryRoutes);
 await app.register(payrollRoutes);
 await app.register(assistantRoutes); // trợ lý ảo
+
+startExpiryReminders();
 
 const start = async () => {
   try {

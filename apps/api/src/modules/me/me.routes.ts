@@ -7,7 +7,7 @@ import { employeeSelect, serialize } from '../employees/employees.routes.js';
 export async function meRoutes(app: FastifyInstance) {
   app.get('/me/employee', { preHandler: authenticate }, async (request, reply) => {
     // Tìm hồ sơ gắn với tài khoản đang đăng nhập (lấy từ token, không nhận ID từ client)
-    const row = await prisma.employee.findUnique({
+    const row = await prisma.employee.findFirst({
       where: { userId: request.user.sub },
       select: employeeSelect,
     });

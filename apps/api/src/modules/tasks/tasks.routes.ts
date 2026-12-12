@@ -72,7 +72,7 @@ const taskSelect = {
   completedAt: true,
   createdAt: true,
   creatorUserId: true,
-  creator: { select: { email: true, employee: { select: { fullName: true } } } },
+  creator: { select: { email: true, employees: { select: { fullName: true }, take: 1 } } },
   assignee: {
     select: { id: true, fullName: true, employeeCode: true, managerId: true, userId: true },
   },
@@ -84,7 +84,7 @@ const commentSelect = {
   id: true,
   content: true,
   createdAt: true,
-  author: { select: { email: true, employee: { select: { fullName: true } } } },
+  author: { select: { email: true, employees: { select: { fullName: true }, take: 1 } } },
 } as const;
 
 type Ctx = {
@@ -138,7 +138,7 @@ function serialize(t: TaskRow, ctx: Ctx) {
     dueDate: t.dueDate ? t.dueDate.toISOString().slice(0, 10) : null,
     completedAt: t.completedAt ? t.completedAt.toISOString() : null,
     createdAt: t.createdAt.toISOString(),
-    creator: { name: t.creator.employee?.fullName ?? t.creator.email },
+    creator: { name: t.creator.employees[0]?.fullName ?? t.creator.email },
     assignee: t.assignee
       ? { id: t.assignee.id, fullName: t.assignee.fullName, employeeCode: t.assignee.employeeCode }
       : null,
@@ -280,7 +280,7 @@ export async function taskRoutes(app: FastifyInstance) {
         id: c.id,
         content: c.content,
         createdAt: c.createdAt.toISOString(),
-        author: c.author.employee?.fullName ?? c.author.email,
+        author: c.author.employees[0]?.fullName ?? c.author.email,
       })),
     };
   });
@@ -513,7 +513,7 @@ export async function taskRoutes(app: FastifyInstance) {
         id: comment.id,
         content: comment.content,
         createdAt: comment.createdAt.toISOString(),
-        author: comment.author.employee?.fullName ?? comment.author.email,
+        author: comment.author.employees[0]?.fullName ?? comment.author.email,
       },
     });
   });

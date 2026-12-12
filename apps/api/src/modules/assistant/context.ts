@@ -1,6 +1,7 @@
 import { companyDateString } from '../../config/time.js';
 import { prisma } from '../../lib/prisma.js';
 import { isWeekday, weekdaysBetween } from '../payroll/payroll-calc.js';
+import { employeeWhere } from './leave-flow.js';
 import { normalize } from './nlu.js';
 import { getProfile, profileContextLines } from './profile-data.js';
 import { formatDue, listOpenTasks, priorityLabel, statusLabel } from './tasks-data.js';
@@ -89,7 +90,7 @@ export async function buildContext(userId: string, message: string, extra: strin
   }
 
   // Hồ sơ luôn lấy từ TÀI KHOẢN ĐANG ĐĂNG NHẬP
-  const employee = await prisma.employee.findUnique({ where: { userId }, select: { id: true } });
+  const employee = await prisma.employee.findFirst({ where: employeeWhere(userId), select: { id: true } });
   if (!employee) return { text: lines.join('\n'), personal: false };
 
   if (needLeave) {

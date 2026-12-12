@@ -48,7 +48,7 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  employee       Employee?
+  employees      Employee[]
   refreshTokens  RefreshToken[]
   emailTokens    EmailToken[]
   memberships    Membership[]
@@ -115,7 +115,7 @@ model Employee {
   hireDate     DateTime       @map("hire_date") @db.Date
   status       EmployeeStatus @default(ACTIVE)
 
-  userId       String? @unique @map("user_id")
+  userId       String? @map("user_id")
   departmentId String? @map("department_id")
   positionId   String? @map("position_id")
   managerId    String? @map("manager_id")
@@ -139,6 +139,8 @@ model Employee {
 
   @@unique([orgId, employeeCode])
   @@unique([orgId, email])
+  @@unique([orgId, userId])
+  @@index([userId])
   @@index([orgId])
   @@map("employees")
 }

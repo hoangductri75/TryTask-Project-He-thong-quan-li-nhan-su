@@ -18,6 +18,10 @@ const LEAVE_PAGE = { label: 'Mở trang Nghỉ phép', to: '/leave' };
 
 // Tổ chức đang chọn của từng người hỏi, để gửi đơn vào đúng tổ chức
 const orgByUser = new Map<string, string>();
+export function employeeWhere(userId: string): { userId: string; orgId?: string } {
+  const orgId = orgByUser.get(userId);
+  return orgId ? { userId, orgId } : { userId };
+}
 export function rememberOrg(userId: string, header: string | string[] | undefined): void {
   const value = Array.isArray(header) ? header[0] : header;
   if (value) orgByUser.set(userId, value);
@@ -62,7 +66,7 @@ export async function handleLeaveMessage(userId: string, message: string): Promi
   const text = lite(message);
   if (!/\bnghi\b/.test(text) || NOT_A_REQUEST.test(text)) return null;
 
-  const employee = await prisma.employee.findUnique({ where: { userId }, select: { id: true } });
+  const employee = await prisma.employee.findFirst({ where: employeeWhere(userId), select: { id: true } });
   if (!employee) return null;
 
   const result = await buildLeavePlan(employee.id, message);

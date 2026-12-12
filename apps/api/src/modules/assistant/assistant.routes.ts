@@ -9,7 +9,7 @@ import { aiEnabled, askAi, looksSensitive } from './ai.js';
 import { buildContext } from './context.js';
 import type { AiContext } from './context.js';
 import { FALLBACK, KNOWLEDGE, NO_PROFILE } from './knowledge.js';
-import { handleDraftReply, handleLeaveMessage, rememberOrg } from './leave-flow.js';
+import { employeeWhere, handleDraftReply, handleLeaveMessage, rememberOrg } from './leave-flow.js';
 import { answerAttendanceToday, answerLeaveBalance, answerMyLeaveRequests } from './lookups.js';
 import { getHistory, remember } from './memory.js';
 import { detectIntent, normalize } from './nlu.js';
@@ -119,7 +119,7 @@ async function resolveAnswer(
 
   // Các câu tra dữ liệu cá nhân bằng kịch bản (không gửi cho AI, không đưa vào bộ nhớ hội thoại)
   if (!howto && (ASSIGNER_PATTERN.test(plain) || WORK_PATTERN.test(plain))) {
-    const employee = await prisma.employee.findUnique({ where: { userId }, select: { id: true } });
+    const employee = await prisma.employee.findFirst({ where: employeeWhere(userId), select: { id: true } });
     if (!employee) return { answer: NO_PROFILE, keep: false };
     const answer = ASSIGNER_PATTERN.test(plain) ? await answerTaskAssigners(employee.id) : await answerMyWork(employee.id);
     return { answer, keep: false };
@@ -147,7 +147,7 @@ async function resolveAnswer(
   if (fixed) return { answer: fixed, keep: true };
 
   // Tra dữ liệu: luôn lấy hồ sơ từ TÀI KHOẢN ĐANG ĐĂNG NHẬP, không bao giờ từ nội dung câu hỏi
-  const employee = await prisma.employee.findUnique({ where: { userId }, select: { id: true } });
+  const employee = await prisma.employee.findFirst({ where: employeeWhere(userId), select: { id: true } });
   if (!employee) return { answer: NO_PROFILE, keep: false };
 
   switch (intent) {

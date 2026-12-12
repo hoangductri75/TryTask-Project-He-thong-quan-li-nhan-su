@@ -64,7 +64,7 @@ export async function announcementRoutes(app: FastifyInstance) {
           where: { orgId_userId: { orgId, userId: request.user.sub } },
           select: {
             displayName: true,
-            user: { select: { email: true, employee: { select: { fullName: true } } } },
+            user: { select: { email: true, employees: { select: { fullName: true }, take: 1 } } },
           },
         }),
         prisma.membership.findMany({ where: { orgId }, take: MAX_RECIPIENTS, select: { userId: true } }),
@@ -73,7 +73,7 @@ export async function announcementRoutes(app: FastifyInstance) {
         return reply.code(404).send({ message: 'Khong tim thay to chuc' });
       }
 
-      const authorName = me.displayName ?? me.user.employee?.fullName ?? me.user.email;
+      const authorName = me.displayName ?? me.user.employees[0]?.fullName ?? me.user.email;
 
       const announcement = await prisma.announcement.create({
         data: {
