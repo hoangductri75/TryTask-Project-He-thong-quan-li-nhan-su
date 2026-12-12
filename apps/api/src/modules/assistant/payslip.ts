@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { employeeWhere } from './leave-flow.js';
 import { DEFAULT_SUGGESTIONS } from './types.js';
 import type { Answer } from './types.js';
 
@@ -99,7 +100,14 @@ function extractItems(data: unknown): Record<string, unknown>[] | null {
 export async function fetchPayslip(app: FastifyInstance, authorization: string | undefined): Promise<string[] | null> {
   if (!authorization) return null;
 
-  const response = await app.inject({ method: 'GET', url: '/payroll/me', headers: { authorization } });
+  const token = authorization.replace(/^Bearer\s+/i, '');
+  const decoded = app.jwt.decode<{ sub?: string }>(token);
+  const orgId = decoded?.sub ? employeeWhere(decoded.sub).orgId : undefined;
+  const response = await app.inject({
+    method: 'GET',
+    url: '/payroll/me',
+    headers: { authorization, ...(orgId ? { 'x-org-id': orgId } : {}) },
+  });
   if (response.statusCode !== 200) return null;
 
   let data: unknown;

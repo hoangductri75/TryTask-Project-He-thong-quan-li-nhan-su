@@ -26,13 +26,13 @@ async function main() {
 
   const users = await prisma.user.findMany({
     orderBy: { createdAt: 'asc' },
-    select: { id: true, role: true, selfRegistered: true, employee: { select: { id: true } } },
+    select: { id: true, role: true, selfRegistered: true, employees: { select: { id: true }, take: 1 } },
   });
 
   let created = 0;
   for (const user of users) {
     // Tài khoản tự đăng ký mà chưa có hồ sơ: chưa thuộc tổ chức nào
-    if (user.selfRegistered && !user.employee) continue;
+    if (user.selfRegistered && user.employees.length === 0) continue;
 
     const existing = await prisma.membership.findUnique({
       where: { orgId_userId: { orgId: org.id, userId: user.id } },
