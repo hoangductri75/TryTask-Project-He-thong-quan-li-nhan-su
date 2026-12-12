@@ -14,7 +14,7 @@ export async function tryLinkProfileByEmail(user: LinkableUser): Promise<boolean
   // Chỉ áp dụng cho tài khoản tự đăng ký, và chỉ khi người đó đã chứng minh sở hữu email
   if (!user.selfRegistered || !user.emailVerifiedAt) return false;
 
-  const already = await prisma.employee.findUnique({
+  const already = await prisma.employee.findFirst({
     where: { userId: user.id },
     select: { id: true },
   });
