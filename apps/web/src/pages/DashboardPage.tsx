@@ -198,8 +198,11 @@ export default function DashboardPage() {
   return (
     <div>
       <div className="page-header">
-        <h1>Tổng quan</h1>
-        <p>Xin chào, {user?.email}</p>
+        <h1>{current ? current.name : 'Tổng quan'}</h1>
+        <p>
+          Tổng quan · Xin chào, {user?.email}
+          {current ? ` · ${current.roleName}` : ''}
+        </p>
       </div>
 
       {isStaff ? <StatsView /> : <QuickLinks />}

@@ -9,6 +9,7 @@ type AuditEntry = {
   entityType?: string;
   entityId?: string;
   summary?: string; // mô tả ngắn cho người đọc, KHÔNG được chứa mật khẩu hay token
+  orgId?: string | null; // tổ chức liên quan; không truyền thì lấy theo tổ chức của yêu cầu, null = nhật ký cấp hệ thống
 };
 
 // Ghi một dòng nhật ký. Lỗi khi ghi chỉ được báo vào log hệ thống, không làm hỏng thao tác chính.
@@ -18,10 +19,14 @@ export async function recordAudit(request: FastifyRequest, entry: AuditEntry): P
     const actorUserId = entry.actorUserId ?? request.user?.sub ?? null;
 
     let orgId: string | null = null;
-    try {
-      orgId = orgOf(request)?.orgId ?? null;
-    } catch {
-      orgId = null; // route không gắn với tổ chức nào
+    if (entry.orgId !== undefined) {
+      orgId = entry.orgId; // truyền tường minh (kể cả null cho nhật ký cấp hệ thống)
+    } else {
+      try {
+        orgId = orgOf(request)?.orgId ?? null;
+      } catch {
+        orgId = null; // route không gắn với tổ chức nào
+      }
     }
 
     let actorEmail = entry.actorEmail ?? null;

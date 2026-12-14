@@ -1,8 +1,8 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import AuthProvider from './auth/AuthProvider';
 import OrgProvider from './org/OrgProvider';
 import RequireAuth from './components/RequireAuth';
-import RequireRole from './components/RequireRole';
+import RequirePermission from './components/RequirePermission';
 import AssistantWidget from './components/AssistantWidget';
 import AppLayout from './components/layout/AppLayout';
 import LoginPage from './pages/LoginPage';
@@ -18,6 +18,7 @@ import OrganizationPage from './pages/OrganizationPage';
 import MyProfilePage from './pages/MyProfilePage';
 import MyPayslipsPage from './pages/MyPayslipsPage';
 import AttendancePage from './pages/AttendancePage';
+import AttendanceManagePage from './pages/AttendanceManagePage';
 import LeavePage from './pages/LeavePage';
 import ApprovalsPage from './pages/ApprovalsPage';
 import TasksPage from './pages/TasksPage';
@@ -31,12 +32,21 @@ import AdminLayout from './components/AdminLayout';
 import BillingPage from './pages/BillingPage';
 import SupportPage from './pages/SupportPage';
 import RequirePlatformAdmin from './components/RequirePlatformAdmin';
+import ChatWidget from './components/chat/ChatWidget';
 import { useAuth } from './auth/useAuth';
 
 function GlobalWidgets() {
   const { user } = useAuth();
-  if (user?.isPlatformAdmin) return null;
-  return <AssistantWidget />;
+  const { pathname } = useLocation();
+  // Khu quản trị ứng dụng không có trợ lý; ở giao diện người dùng thì chủ ứng dụng vẫn dùng bình thường
+  if (!user || pathname.startsWith('/admin')) return null;
+  // Bong bóng chat nội bộ ở góc dưới phải; trợ lý mở từ biểu tượng trên thanh đầu trang
+  return (
+    <>
+      <AssistantWidget />
+      <ChatWidget />
+    </>
+  );
 }
 
 function App() {
@@ -58,6 +68,7 @@ function App() {
               <Route path="/admin" element={<AdminOrgsPage />} />
               <Route path="/admin/payments" element={<AdminPaymentsPage />} />
               <Route path="/admin/support" element={<AdminSupportPage />} />
+              <Route path="/admin/audit" element={<AuditLogPage scope="platform" />} />
             </Route>
           </Route>
             <Route element={<AppLayout />}>
@@ -72,20 +83,45 @@ function App() {
               <Route path="/leave" element={<LeavePage />} />
               <Route path="/tasks" element={<TasksPage />} />
 
-              {/* Trang chỉ dành cho ADMIN và HR */}
-              <Route element={<RequireRole roles={['ADMIN', 'HR']} />}>
+              {/* Các trang quản lý: phân quyền theo vai trò trong tổ chức đang chọn */}
+              <Route element={<RequirePermission anyOf={['employees.view_all', 'employees.manage']} />}>
                 <Route path="/employees" element={<EmployeesPage />} />
+              </Route>
+              <Route element={<RequirePermission anyOf={['payroll.view', 'payroll.manage', 'payroll.finalize']} />}>
                 <Route path="/payroll" element={<PayrollPage />} />
               </Route>
-
-              {/* Phòng ban và duyệt đơn: Quản lý, HR, ADMIN */}
-              <Route element={<RequireRole roles={['ADMIN', 'HR', 'MANAGER']} />}>
+              <Route
+                element={
+                  <RequirePermission
+                    anyOf={[
+                      'employees.view_all',
+                      'employees.manage',
+                      'departments.manage',
+                      'attendance.view_team',
+                      'attendance.view_all',
+                      'leave.approve_team',
+                      'leave.approve_all',
+                    ]}
+                  />
+                }
+              >
                 <Route path="/departments" element={<DepartmentsPage />} />
+              </Route>
+              <Route
+                element={
+                  <RequirePermission
+                    anyOf={['attendance.view_team', 'attendance.view_all', 'employees.view_all', 'employees.manage']}
+                  />
+                }
+              >
+                <Route path="/attendance/manage" element={<AttendanceManagePage />} />
+              </Route>
+              <Route element={<RequirePermission anyOf={['leave.approve_team', 'leave.approve_all']} />}>
                 <Route path="/approvals" element={<ApprovalsPage />} />
               </Route>
 
-              {/* Nhật ký thao tác: chỉ ADMIN */}
-              <Route element={<RequireRole roles={['ADMIN']} />}>
+              {/* Nhật ký thao tác: chỉ chủ sở hữu tổ chức */}
+              <Route element={<RequirePermission ownerOnly />}>
                 <Route path="/audit" element={<AuditLogPage />} />
               </Route>
             </Route>

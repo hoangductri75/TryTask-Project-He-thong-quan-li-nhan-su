@@ -20,3 +20,5 @@ Thumbs.db
 
 # Cấu hình riêng của VS Code
 .vscode/
+# Chi dung o may local, khong dua len git
+apps/api/src/scripts/fix-migration-checksums.ts

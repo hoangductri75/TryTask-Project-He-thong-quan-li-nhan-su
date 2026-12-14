@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError, isAbortError } from '../api/http';
-import { checkIn, checkOut, getDaily, getMonth, getToday } from '../api/attendance';
-import type { DailyResponse, MonthResponse, TodayStatus } from '../api/attendance';
-import { useOrg } from '../org/useOrg';
+import { checkIn, checkOut, getMonth, getToday } from '../api/attendance';
+import type { MonthResponse, TodayStatus } from '../api/attendance';
 import { formatDate, formatMinutes, formatTime } from '../utils/format';
 import './AttendancePage.css';
 
@@ -207,130 +206,15 @@ function MySection() {
   );
 }
 
-// ===== Bảng chấm công toàn công ty theo ngày (chỉ ADMIN, HR) =====
-function DailySection() {
-  const [date, setDate] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
-  const [result, setResult] = useState<Loaded<DailyResponse> | null>(null);
-
-  const requestKey = `${date ?? ''}|${reload}`;
-  const loading = result?.key !== requestKey;
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    getDaily(date ?? undefined, controller.signal)
-      .then((data) => setResult({ key: requestKey, data, error: null }))
-      .catch((err: unknown) => {
-        if (isAbortError(err)) return;
-        setResult({ key: requestKey, data: null, error: errorText(err) });
-      });
-
-    return () => controller.abort();
-  }, [requestKey, date]);
-
-  const data = result?.data ?? null;
-
-  return (
-    <section className="section">
-      <div className="section-head">
-        <h2 className="section-title">Bảng chấm công theo ngày</h2>
-        <div className="today-actions">
-          <input
-            className="input input--auto"
-            type="date"
-            aria-label="Chọn ngày"
-            value={date ?? data?.date ?? ''}
-            onChange={(e) => setDate(e.target.value === '' ? null : e.target.value)}
-          />
-          <button className="btn-outline" onClick={() => setReload((c) => c + 1)} disabled={loading}>
-            Làm mới
-          </button>
-        </div>
-      </div>
-
-      {result === null && <div className="empty-state">Đang tải...</div>}
-
-      {result?.error && !loading && (
-        <div className="empty-state empty-state--error" role="alert">
-          <h2>Không tải được bảng chấm công</h2>
-          <p>{result.error}</p>
-          <button className="btn-outline state-action" onClick={() => setReload((c) => c + 1)}>
-            Thử lại
-          </button>
-        </div>
-      )}
-
-      {data && (
-        <>
-          <div className="chips">
-            <span className="chip">Tổng: {data.summary.totalEmployees}</span>
-            <span className="chip">Đã chấm công: {data.summary.present}</span>
-            <span className="chip">Chưa chấm công: {data.summary.absent}</span>
-          </div>
-
-          {data.items.length === 0 ? (
-            <div className="empty-state">Chưa có nhân viên nào đang làm việc.</div>
-          ) : (
-            <div className={`table-wrap ${loading ? 'is-loading' : ''}`} aria-busy={loading}>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Mã NV</th>
-                    <th>Nhân viên</th>
-                    <th>Vào ca</th>
-                    <th>Ra ca</th>
-                    <th>Thời gian làm</th>
-                    <th>Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((item) => (
-                    <tr key={item.employeeId}>
-                      <td className="mono">{item.employeeCode}</td>
-                      <td>
-                        <div className="cell-name">{item.fullName}</div>
-                        <div className="cell-sub">{item.department ?? '—'}</div>
-                      </td>
-                      <td>{formatTime(item.record?.checkInAt ?? null)}</td>
-                      <td>{formatTime(item.record?.checkOutAt ?? null)}</td>
-                      <td>{formatMinutes(item.record?.workedMinutes ?? null)}</td>
-                      <td>
-                        <span
-                          className={`status-badge ${
-                            item.record ? 'status-badge--active' : 'status-badge--resigned'
-                          }`}
-                        >
-                          {item.record ? 'Đã chấm công' : 'Chưa chấm công'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
 export default function AttendancePage() {
-  const { current } = useOrg();
-  const canViewAll =
-    !!current &&
-    (current.permissions.includes('employees.view_all') || current.permissions.includes('employees.manage'));
-
   return (
     <div>
       <div className="page-header">
         <h1>Chấm công</h1>
-        <p>Vào ca, ra ca và theo dõi lịch sử chấm công</p>
+        <p>Vào ca, ra ca và theo dõi lịch sử chấm công của bạn</p>
       </div>
 
       <MySection />
-      {canViewAll && <DailySection />}
     </div>
   );
 }

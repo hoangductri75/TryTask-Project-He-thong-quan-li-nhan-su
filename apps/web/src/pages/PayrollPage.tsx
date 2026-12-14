@@ -14,7 +14,9 @@ import {
 } from '../api/payroll';
 import type { Payslip, PeriodDetail, PeriodSummary } from '../api/payroll';
 import { useOrg } from '../org/useOrg';
+import PayslipAdjustModal from '../components/PayslipAdjustModal';
 import PayslipModal from '../components/PayslipModal';
+import { useCan } from '../org/useCan';
 import { formatVnd } from '../utils/money';
 import { formatMonth, payrollErrorText, periodStatusLabels } from '../utils/payrollLabels';
 import { todayVN } from '../utils/taskLabels';
@@ -112,7 +114,7 @@ function CreatePeriodModal(props: {
           </div>
 
           <div className="field">
-            <label htmlFor="period-days">Ngày công chuẩn (để trống: tự tính thứ Hai đến thứ Sáu)</label>
+            <label htmlFor="period-days">Ngày công chuẩn (để trống: tự tính số ngày thứ Hai đến thứ Sáu của tháng)</label>
             <input
               id="period-days"
               className="input"
@@ -159,6 +161,8 @@ function PeriodDetailView(props: {
   const [actionError, setActionError] = useState<string | null>(null);
   const [days, setDays] = useState<string | null>(null); // null = chưa sửa ô ngày công chuẩn
   const [slip, setSlip] = useState<Payslip | null>(null);
+  const [adjust, setAdjust] = useState<Payslip | null>(null);
+  const can = useCan();
 
   const key = `${periodId}|${reload}`;
   const loading = result?.key !== key;
@@ -402,6 +406,11 @@ function PeriodDetailView(props: {
                         <button className="btn-outline btn-small" onClick={() => setSlip(p)}>
                           Chi tiết
                         </button>
+                        {data.period.status === 'DRAFT' && can('payroll.manage') && (
+                          <button className="btn-outline btn-small" onClick={() => setAdjust(p)}>
+                            Điều chỉnh
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -410,6 +419,19 @@ function PeriodDetailView(props: {
             </div>
           )}
         </>
+      )}
+
+      {adjust && data && (
+        <PayslipAdjustModal
+          payslip={adjust}
+          month={data.period.month}
+          onClose={() => setAdjust(null)}
+          onSaved={() => {
+            setAdjust(null);
+            setReload((c) => c + 1);
+            setNotice('Đã lưu điều chỉnh phiếu lương.');
+          }}
+        />
       )}
 
       {slip && data && (

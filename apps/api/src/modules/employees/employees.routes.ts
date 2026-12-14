@@ -4,8 +4,10 @@ import { z } from 'zod';
 import { recordAudit } from '../../lib/audit.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
+import { maskNationalId } from '../../lib/secret-box.js';
 import { formatIssues } from '../../lib/validation.js';
 import { authenticate } from '../../middlewares/auth.js';
+import { attachUserToEmployee, isTrustedEmail } from '../auth/link-profile.js';
 import { orgOf, requireOrg } from '../orgs/access.js';
 
 const idParams = z.object({ id: z.string().uuid() });
@@ -78,6 +80,7 @@ export const employeeSelect = {
   email: true,
   phone: true,
   address: true,
+  nationalIdLast3: true,
   dateOfBirth: true,
   gender: true,
   hireDate: true,
@@ -88,14 +91,18 @@ export const employeeSelect = {
   department: { select: { id: true, name: true } },
   position: { select: { id: true, title: true } },
   manager: { select: { id: true, fullName: true } },
+  user: { select: { avatarPath: true, coverPath: true } },
 } as const;
 
 type EmployeeRow = Prisma.EmployeeGetPayload<{ select: typeof employeeSelect }>;
 
 // Đổi ngày về dạng YYYY-MM-DD, và chỉ cho biết "có tài khoản hay không" thay vì lộ userId
-export function serialize({ userId, dateOfBirth, hireDate, ...rest }: EmployeeRow) {
+export function serialize({ userId, dateOfBirth, hireDate, user, nationalIdLast3, ...rest }: EmployeeRow) {
   return {
     ...rest,
+    nationalIdMasked: maskNationalId(nationalIdLast3),
+    avatarUrl: user?.avatarPath ? `/public/profile/${user.avatarPath}` : null,
+    coverUrl: user?.coverPath ? `/public/profile/${user.coverPath}` : null,
     dateOfBirth: toDateOnly(dateOfBirth),
     hireDate: toDateOnly(hireDate),
     hasAccount: userId !== null,
@@ -299,13 +306,26 @@ export async function employeeRoutes(app: FastifyInstance) {
       },
       select: employeeSelect,
     });
+    // Email này đã có tài khoản TryTask sẵn: tự liên kết để người đó vào được tổ chức, không cần cấp tài khoản mới
+    let linkedAccount = false;
+    const existingUser = await prisma.user.findFirst({
+      where: { email: { equals: data.email, mode: 'insensitive' }, isActive: true },
+      select: { id: true, selfRegistered: true, emailVerifiedAt: true },
+    });
+    if (existingUser && isTrustedEmail(existingUser)) {
+      linkedAccount = await attachUserToEmployee(existingUser.id, { id: created.id, orgId });
+    }
+    const finalRow = linkedAccount
+      ? await prisma.employee.findFirst({ where: { id: created.id }, select: employeeSelect })
+      : created;
+
     await recordAudit(request, {
       action: 'EMPLOYEE_CREATED',
       entityType: 'Employee',
       entityId: created.id,
-      summary: `Thêm nhân viên ${created.employeeCode}`,
+      summary: `Thêm nhân viên ${created.employeeCode}${linkedAccount ? ' (đã liên kết tài khoản có sẵn)' : ''}`,
     });
-    return reply.code(201).send({ employee: serialize(created) });
+    return reply.code(201).send({ employee: serialize(finalRow ?? created), linkedAccount });
   });
 
   // ===== Sửa nhân viên (kể cả đổi trạng thái) =====

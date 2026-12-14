@@ -11,6 +11,18 @@ export type IntentId =
   | 'how_tasks'
   | 'how_notifications'
   | 'how_profile'
+  | 'how_pin'
+  | 'how_avatar'
+  | 'how_chat'
+  | 'how_switch_org'
+  | 'how_create_org'
+  | 'how_billing'
+  | 'how_account'
+  | 'how_payroll_calc'
+  | 'how_roles'
+  | 'how_audit'
+  | 'how_org_chart'
+  | 'how_announcement'
   | 'greeting'
   | 'thanks'
   | 'help';
@@ -189,6 +201,138 @@ const RULES: Rule[] = [
     id: 'how_profile',
     kind: 'faq',
     keywords: { 'ho so': 3, 'thong tin ca nhan': 4, 'doi thong tin': 4, 'cap nhat thong tin': 4 },
+  },
+  {
+    id: 'how_pin',
+    kind: 'faq',
+    keywords: { 'ma pin': 5, pin: 4, 'quen pin': 5, 'doi pin': 5, 'mo khoa luong': 4, 'khoa luong': 3 },
+  },
+  {
+    id: 'how_avatar',
+    kind: 'faq',
+    keywords: {
+      'anh dai dien': 5,
+      avatar: 4,
+      'anh bia': 5,
+      'doi anh': 4,
+      'sua thong tin': 3,
+      'doi so dien thoai': 4,
+      'doi ten': 3,
+    },
+  },
+  {
+    id: 'how_chat',
+    kind: 'faq',
+    keywords: {
+      'nhan tin': 5,
+      'tin nhan': 4,
+      'tao nhom': 5,
+      'nhom chat': 5,
+      'goi dien': 5,
+      'goi video': 5,
+      'bong bong chat': 5,
+      'gui anh': 3,
+      'gui file': 3,
+    },
+  },
+  {
+    id: 'how_switch_org',
+    kind: 'faq',
+    keywords: {
+      'chuyen to chuc': 5,
+      'doi to chuc': 5,
+      'nhieu cong ty': 5,
+      'nhieu to chuc': 5,
+      'cong ty khac': 4,
+      'chuyen cong ty': 5,
+    },
+  },
+  {
+    id: 'how_create_org',
+    kind: 'faq',
+    keywords: {
+      'tao to chuc': 5,
+      'tao cong ty': 5,
+      'lap cong ty': 5,
+      'to chuc moi': 4,
+      'dang ky cong ty': 4,
+      'dung thu': 3,
+      'dung thu mien phi': 5,
+    },
+  },
+  {
+    id: 'how_billing',
+    kind: 'faq',
+    keywords: {
+      'gia han': 5,
+      'thanh toan': 4,
+      'goi dich vu': 5,
+      'het han': 4,
+      'het dung thu': 5,
+      'bang gia': 5,
+      'bao nhieu tien': 3,
+      'chuyen khoan': 3,
+      'goi cuoc': 5,
+    },
+  },
+  {
+    id: 'how_account',
+    kind: 'faq',
+    keywords: {
+      'cap tai khoan': 5,
+      'tao tai khoan': 4,
+      'them nhan vien': 5,
+      'moi nhan vien': 4,
+      'email da co tai khoan': 5,
+      'lien ket tai khoan': 5,
+      'mat khau tam': 4,
+    },
+  },
+  {
+    id: 'how_payroll_calc',
+    kind: 'faq',
+    keywords: {
+      'tinh luong': 5,
+      'cach tinh luong': 5,
+      'cong chuan': 5,
+      '22 cong': 5,
+      'luong theo cong': 5,
+      'chuyen can': 5,
+      'tru cong': 4,
+      'tinh cong': 4,
+      'cau hinh luong': 5,
+      'phu cap': 3,
+      'chot luong': 5,
+      'ky luong': 4,
+    },
+  },
+  {
+    id: 'how_roles',
+    kind: 'faq',
+    keywords: {
+      'phan quyen': 5,
+      'vai tro': 4,
+      quyen: 2,
+      'quyen han': 4,
+      'chu so huu': 4,
+      'quan tri vien': 3,
+      'tao vai tro': 5,
+    },
+  },
+  {
+    id: 'how_audit',
+    kind: 'faq',
+    keywords: { 'nhat ky': 5, 'lich su thao tac': 5, 'ai da sua': 4, 'audit': 4 },
+  },
+  {
+    id: 'how_org_chart',
+    kind: 'faq',
+    keywords: { 'so do to chuc': 5, 'cap bac': 3, 'ai quan ly': 3, 'phong ban': 2, 'cay to chuc': 4 },
+  },
+  {
+    id: 'how_announcement',
+    kind: 'faq',
+    keywords: { 'thong bao chung': 5, 'gui thong bao': 5, 'thong bao toan cong ty': 5, 'thong bao cho nhan vien': 5 },
   },
   {
     id: 'greeting',

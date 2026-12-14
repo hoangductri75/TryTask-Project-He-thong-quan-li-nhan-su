@@ -47,6 +47,7 @@ export async function adminDeleteRoutes(app: FastifyInstance) {
           await tx.taskComment.deleteMany({ where: { task: { orgId } } });
           await tx.task.deleteMany({ where: { orgId } });
           await tx.notification.deleteMany({ where: { orgId } });
+          await tx.conversation.deleteMany({ where: { orgId } }); // thành viên và tin nhắn xóa theo
 
           await tx.payslipItem.deleteMany({ where: { payslip: { period: { orgId } } } });
           await tx.payslip.deleteMany({ where: { period: { orgId } } });
@@ -89,6 +90,7 @@ export async function adminDeleteRoutes(app: FastifyInstance) {
 
       await recordAudit(request, {
         action: 'ORG_DELETED',
+        orgId: null,
         entityType: 'Organization',
         entityId: orgId,
         summary: `Xóa tổ chức "${org.name}"`,

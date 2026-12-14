@@ -9,6 +9,7 @@ export type AuditLog = {
   entityId: string | null;
   summary: string | null;
   ip: string | null;
+  orgName?: string | null; // chỉ có ở nhật ký cấp hệ thống của chủ ứng dụng
 };
 
 export type AuditLogResponse = {
@@ -25,6 +26,16 @@ export type AuditFilters = {
   page: number;
   pageSize: number;
 };
+
+export function listAdminAuditLogs(filters: AuditFilters, signal?: AbortSignal) {
+  const params = new URLSearchParams();
+  if (filters.action) params.set('action', filters.action);
+  if (filters.search) params.set('search', filters.search);
+  params.set('page', String(filters.page));
+  params.set('pageSize', String(filters.pageSize));
+
+  return apiFetch<AuditLogResponse>(`/admin/audit-logs?${params.toString()}`, { signal });
+}
 
 export function listAuditLogs(filters: AuditFilters, signal?: AbortSignal) {
   const params = new URLSearchParams();

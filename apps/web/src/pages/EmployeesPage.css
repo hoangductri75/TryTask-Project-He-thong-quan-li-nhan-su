@@ -168,3 +168,17 @@
 .empty-state--error h2 {
   color: var(--color-danger);
 }
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.link-btn:hover { color: var(--color-primary); text-decoration: underline; }

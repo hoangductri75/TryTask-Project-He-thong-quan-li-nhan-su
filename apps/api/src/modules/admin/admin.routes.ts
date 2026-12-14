@@ -87,6 +87,7 @@ export async function adminRoutes(app: FastifyInstance) {
     });
     await recordAudit(request, {
       action: 'ORG_SUSPENDED',
+      orgId: org.id,
       actorUserId: request.user.sub,
       entityType: 'Organization',
       entityId: org.id,
@@ -108,6 +109,7 @@ export async function adminRoutes(app: FastifyInstance) {
     });
     await recordAudit(request, {
       action: 'ORG_UNSUSPENDED',
+      orgId: org.id,
       actorUserId: request.user.sub,
       entityType: 'Organization',
       entityId: org.id,

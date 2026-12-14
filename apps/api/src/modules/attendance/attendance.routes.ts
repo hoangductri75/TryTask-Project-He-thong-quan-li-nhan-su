@@ -183,7 +183,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
   // ===== Bảng chấm công toàn công ty theo ngày (chỉ ADMIN, HR) =====
   app.get(
     '/attendance',
-    { preHandler: [authenticate, requireOrg('employees.view_all', 'employees.manage')] },
+    { preHandler: [authenticate, requireOrg('attendance.view_all', 'attendance.view_team', 'employees.view_all', 'employees.manage')] },
     async (request, reply) => {
       const parsed = dailyQuery.safeParse(request.query);
       if (!parsed.success) {
@@ -191,9 +191,23 @@ export async function attendanceRoutes(app: FastifyInstance) {
       }
       const date = parsed.data.date ?? companyDateString();
 
+      // Xem toàn bộ tổ chức, hoặc chỉ nhóm mình quản lý trực tiếp
+      const access = orgOf(request);
+      const seesAll =
+        access.isOwner ||
+        access.permissions.has('attendance.view_all') ||
+        access.permissions.has('employees.view_all') ||
+        access.permissions.has('employees.manage');
+      let teamFilter: { managerId: string } | Record<string, never> = {};
+      if (!seesAll) {
+        const mine = await findMyEmployee(request.user.sub, access.orgId);
+        if (!mine) return reply.code(403).send({ message: 'Ban khong co quyen xem muc nay' });
+        teamFilter = { managerId: mine.id };
+      }
+
       const [employees, records] = await Promise.all([
         prisma.employee.findMany({
-          where: { orgId: orgOf(request).orgId, status: 'ACTIVE' },
+          where: { orgId: access.orgId, status: 'ACTIVE', ...teamFilter },
           orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
           take: 500, // giới hạn an toàn; sẽ phân trang khi công ty lớn hơn
           select: {
@@ -204,7 +218,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
           },
         }),
         prisma.attendanceRecord.findMany({
-          where: { workDate: toDateOnlyUtc(date), employee: { orgId: orgOf(request).orgId } },
+          where: { workDate: toDateOnlyUtc(date), employee: { orgId: access.orgId, ...teamFilter } },
           select: { employeeId: true, ...recordSelect },
         }),
       ]);

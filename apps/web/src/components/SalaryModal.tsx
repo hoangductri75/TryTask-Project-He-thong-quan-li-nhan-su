@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import type { Employee } from '../api/employees';
-import { getSalary, saveSalary } from '../api/payroll';
-import type { ItemKind, ItemType, SalaryItem } from '../api/payroll';
+import { DEFAULT_SALARY_CONFIG, getSalary, saveSalary } from '../api/payroll';
+import type { ItemKind, ItemType, SalaryConfig, SalaryItem } from '../api/payroll';
 import { formatMoneyInput, formatVnd, parseMoney } from '../utils/money';
 import {
   SALARY_LIMITS,
@@ -48,6 +48,8 @@ export default function SalaryModal({ employee, onClose, onSaved }: Props) {
   const [loading, setLoading] = useState(true);
   const [baseText, setBaseText] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
+  const [cfg, setCfg] = useState<SalaryConfig>(DEFAULT_SALARY_CONFIG);
+  const [bonusText, setBonusText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -65,6 +67,15 @@ export default function SalaryModal({ employee, onClose, onSaved }: Props) {
         if (cancelled) return;
         if (profile) {
           setBaseText(formatMoneyInput(profile.baseSalary));
+          setCfg({
+            workDaysPerMonth: profile.workDaysPerMonth,
+            hoursPerDay: profile.hoursPerDay,
+            workSaturday: profile.workSaturday,
+            annualLeavePct: profile.annualLeavePct,
+            sickLeavePct: profile.sickLeavePct,
+            attendanceBonus: profile.attendanceBonus,
+          });
+          setBonusText(profile.attendanceBonus ? formatMoneyInput(profile.attendanceBonus) : '');
           setRows(
             profile.items.map((item) => ({
               key: nextKey++,
@@ -128,7 +139,7 @@ export default function SalaryModal({ employee, onClose, onSaved }: Props) {
 
     setSaving(true);
     try {
-      await saveSalary(employee.id, { baseSalary, items });
+      await saveSalary(employee.id, { baseSalary, items, ...cfg, attendanceBonus: parseMoney(bonusText) });
       onSaved(`Đã lưu cấu hình lương của ${employee.fullName}.`);
     } catch (err) {
       setError(payrollErrorText(err));
@@ -182,6 +193,95 @@ export default function SalaryModal({ employee, onClose, onSaved }: Props) {
                   Lương thực nhận theo tháng sẽ tính theo số ngày công, các khoản bên dưới được cộng,
                   trừ vào.
                 </div>
+              </div>
+
+              <h3 className="salary-section-title">Cách tính công</h3>
+              <div className="salary-config">
+                <div className="field">
+                  <label htmlFor="cfg-days">Công chuẩn mỗi tháng</label>
+                  <input
+                    id="cfg-days"
+                    className="input"
+                    type="number"
+                    min={1}
+                    max={31}
+                    placeholder="Theo kỳ lương (thường 22)"
+                    value={cfg.workDaysPerMonth ?? ''}
+                    onChange={(e) =>
+                      setCfg({ ...cfg, workDaysPerMonth: e.target.value === '' ? null : Number(e.target.value) })
+                    }
+                    disabled={saving}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="cfg-hours">Giờ làm mỗi ngày</label>
+                  <input
+                    id="cfg-hours"
+                    className="input"
+                    type="number"
+                    min={1}
+                    max={24}
+                    value={cfg.hoursPerDay}
+                    onChange={(e) => setCfg({ ...cfg, hoursPerDay: Number(e.target.value) || 8 })}
+                    disabled={saving}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="cfg-sat">Ngày làm việc</label>
+                  <select
+                    id="cfg-sat"
+                    className="select"
+                    value={cfg.workSaturday ? 'sat' : 'nosat'}
+                    onChange={(e) => setCfg({ ...cfg, workSaturday: e.target.value === 'sat' })}
+                    disabled={saving}
+                  >
+                    <option value="nosat">Thứ Hai đến thứ Sáu</option>
+                    <option value="sat">Thứ Hai đến thứ Bảy (nghỉ Chủ nhật)</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="cfg-annual">Lương khi nghỉ phép năm (%)</label>
+                  <input
+                    id="cfg-annual"
+                    className="input"
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={cfg.annualLeavePct}
+                    onChange={(e) => setCfg({ ...cfg, annualLeavePct: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })}
+                    disabled={saving}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="cfg-sick">Lương khi nghỉ ốm (%)</label>
+                  <input
+                    id="cfg-sick"
+                    className="input"
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={cfg.sickLeavePct}
+                    onChange={(e) => setCfg({ ...cfg, sickLeavePct: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })}
+                    disabled={saving}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="cfg-bonus">Thưởng chuyên cần (₫/tháng)</label>
+                  <input
+                    id="cfg-bonus"
+                    className="input"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={bonusText}
+                    onChange={(e) => setBonusText(formatMoneyInput(parseMoney(e.target.value)))}
+                    disabled={saving}
+                  />
+                </div>
+              </div>
+              <div className="field-hint">
+                Mỗi công = lương cơ bản chia số công chuẩn (ví dụ 22.000.000 chia 22 = 1.000.000 mỗi công). Nghỉ không
+                lương trừ công; nghỉ phép năm, nghỉ ốm được hưởng theo tỷ lệ phần trăm ở trên. Thưởng chuyên cần chỉ
+                có khi đủ công và không nghỉ không lương.
               </div>
 
               <h3 className="salary-section-title">Phụ cấp và khấu trừ</h3>

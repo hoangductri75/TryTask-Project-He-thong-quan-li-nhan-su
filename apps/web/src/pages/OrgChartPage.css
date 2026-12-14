@@ -70,3 +70,14 @@
   gap: 8px;
   margin-bottom: 16px;
 }
+.org-name--link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.org-name--link:hover { color: var(--color-primary); text-decoration: underline; }

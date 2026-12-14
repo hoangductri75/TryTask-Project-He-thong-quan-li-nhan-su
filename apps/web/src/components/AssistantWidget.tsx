@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { MessageCircle, Send, X } from 'lucide-react';
+import { Send, X } from 'lucide-react';
 import { askAssistant } from '../api/assistant';
 import { ApiError } from '../api/http';
 import { useAuth } from '../auth/useAuth';
@@ -43,6 +43,13 @@ function AssistantChat() {
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
+
+  // Nút trợ lý ở thanh đầu trang gửi sự kiện này để mở hoặc đóng khung
+  useEffect(() => {
+    const toggle = () => setOpen((v) => !v);
+    window.addEventListener('trytask:toggle-assistant', toggle);
+    return () => window.removeEventListener('trytask:toggle-assistant', toggle);
+  }, []);
 
   // Phím Esc đóng khung chat
   useEffect(() => {
@@ -90,15 +97,6 @@ function AssistantChat() {
 
   return (
     <>
-      <button
-        className="assistant-fab"
-        aria-label={open ? 'Đóng trợ lý' : 'Mở trợ lý TryTask'}
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        {open ? <X size={24} /> : <MessageCircle size={24} />}
-      </button>
-
       {open && (
         <section className="assistant-panel" aria-label="Trợ lý TryTask">
           <div className="assistant-head">

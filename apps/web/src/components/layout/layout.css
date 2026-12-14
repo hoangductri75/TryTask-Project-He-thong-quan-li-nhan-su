@@ -70,6 +70,11 @@
   z-index: 20;
 }
 
+.sidebar-brand--link {
+  color: inherit;
+  text-decoration: none;
+}
+
 .sidebar-brand {
   display: flex;
   align-items: center;
@@ -318,4 +323,22 @@
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+/* Nút chuyển giữa giao diện người dùng và khu quản trị ứng dụng */
+.header-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .header-switch span {
+    display: none;
+  }
 }

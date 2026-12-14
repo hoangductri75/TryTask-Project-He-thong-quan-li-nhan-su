@@ -1,5 +1,4 @@
 import { ApiError, apiFetch } from './http';
-import type { Role } from './auth';
 
 export type EmployeeStatus = 'ACTIVE' | 'ON_LEAVE' | 'RESIGNED';
 export type Gender = 'MALE' | 'FEMALE' | 'OTHER';
@@ -11,6 +10,7 @@ export type Employee = {
   email: string;
   phone: string | null;
   address: string | null;
+  nationalIdMasked?: string | null; // CCCD đã che, chỉ lộ 3 số cuối
   dateOfBirth: string | null; // dạng YYYY-MM-DD
   gender: Gender | null;
   hireDate: string; // dạng YYYY-MM-DD
@@ -21,6 +21,8 @@ export type Employee = {
   department: { id: string; name: string } | null;
   position: { id: string; title: string } | null;
   manager: { id: string; fullName: string } | null;
+  avatarUrl?: string | null;
+  coverUrl?: string | null;
 };
 
 export type EmployeeListResponse = {
@@ -86,14 +88,22 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
 // ===== Cấp tài khoản đăng nhập =====
 export type CreatedAccount = {
   email: string;
-  role: Role;
-  temporaryPassword: string;
+  roleName: string;
+  temporaryPassword: string | null; // null khi liên kết tài khoản đã có sẵn
+  linkedExisting: boolean;
 };
 
-export function createAccount(employeeId: string, role: Role) {
+export type AccountRole = { id: string; name: string; description: string | null };
+
+export async function listAccountRoles(signal?: AbortSignal): Promise<AccountRole[]> {
+  const data = await apiFetch<{ roles: AccountRole[] }>('/employees/account-roles', { signal });
+  return data.roles;
+}
+
+export function createAccount(employeeId: string, roleId: string) {
   return apiFetch<CreatedAccount>(`/employees/${employeeId}/account`, {
     method: 'POST',
-    body: JSON.stringify({ role }),
+    body: JSON.stringify({ roleId }),
   });
 }
 

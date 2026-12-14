@@ -111,12 +111,12 @@ function serialize(r: RequestRow) {
   };
 }
 
-// Đếm số ngày làm việc (thứ Hai đến thứ Sáu) từ start đến end, tính cả hai đầu
-function countWeekdays(start: Date, end: Date): number {
+// Đếm số ngày làm việc (mặc định thứ Hai đến thứ Sáu) từ start đến end, tính cả hai đầu
+function countWeekdays(start: Date, end: Date, workSaturday = false): number {
   let count = 0;
   for (let t = start.getTime(); t <= end.getTime(); t += DAY_MS) {
     const day = new Date(t).getUTCDay(); // 0 = Chủ nhật, 6 = thứ Bảy
-    if (day !== 0 && day !== 6) count += 1;
+    if (day !== 0 && (day !== 6 || workSaturday)) count += 1;
   }
   return count;
 }
@@ -233,7 +233,11 @@ export async function leaveRoutes(app: FastifyInstance) {
     }
 
     // Số ngày tính ở Backend, không tin con số từ trình duyệt
-    const days = countWeekdays(start, end);
+    const salary = await prisma.salaryProfile.findUnique({
+      where: { employeeId: me.id },
+      select: { workSaturday: true },
+    });
+    const days = countWeekdays(start, end, salary?.workSaturday ?? false);
     if (days === 0) {
       return reply.code(400).send({ message: MSG.noWorkingDay });
     }
@@ -268,6 +272,15 @@ export async function leaveRoutes(app: FastifyInstance) {
         endDate: end,
         days,
         reason: reason && reason.length > 0 ? reason : null,
+        // Chủ sở hữu là cấp cao nhất, không có ai duyệt: đơn được ghi nhận ngay
+        ...(orgOf(request).isOwner
+          ? {
+              status: 'APPROVED' as const,
+              decidedByUserId: request.user.sub,
+              decidedAt: new Date(),
+              decisionNote: 'Chủ sở hữu tự quyết định',
+            }
+          : {}),
       },
       select: requestSelect,
     });

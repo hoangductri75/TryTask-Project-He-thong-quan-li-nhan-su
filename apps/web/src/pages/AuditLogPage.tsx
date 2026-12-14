@@ -1,27 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { ApiError, isAbortError } from '../api/http';
-import { listAuditLogs } from '../api/audit';
+import { listAdminAuditLogs, listAuditLogs } from '../api/audit';
 import type { AuditLogResponse } from '../api/audit';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { actionLabels } from '../utils/auditLabels';
 import './EmployeesPage.css';
 
 const PAGE_SIZE = 20;
-
-const actionLabels: Record<string, string> = {
-  LOGIN_SUCCESS: 'Đăng nhập',
-  LOGIN_FAILED: 'Đăng nhập thất bại',
-  USER_CREATED: 'Tạo tài khoản',
-  ACCOUNT_ISSUED: 'Cấp tài khoản cho nhân viên',
-  EMPLOYEE_CREATED: 'Thêm nhân viên',
-  EMPLOYEE_UPDATED: 'Sửa hồ sơ nhân viên',
-  LEAVE_APPROVED: 'Duyệt nghỉ phép',
-  LEAVE_REJECTED: 'Từ chối nghỉ phép',
-    TASK_CREATED: 'Tạo công việc',
-  TASK_UPDATED: 'Sửa công việc',
-  TASK_STATUS_CHANGED: 'Đổi trạng thái công việc',
-  TASK_DELETED: 'Xóa công việc',
-};
 
 type Result = { key: string; data: AuditLogResponse | null; error: string | null };
 
@@ -33,7 +19,9 @@ function formatDateTime(iso: string): string {
   });
 }
 
-export default function AuditLogPage() {
+// scope="org": nhật ký của tổ chức đang chọn (chủ sở hữu); scope="platform": toàn hệ thống (chủ ứng dụng)
+export default function AuditLogPage({ scope = 'org' }: { scope?: 'org' | 'platform' }) {
+  const platform = scope === 'platform';
   const [action, setAction] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -47,7 +35,7 @@ export default function AuditLogPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    listAuditLogs(
+    (platform ? listAdminAuditLogs : listAuditLogs)(
       { action: action || undefined, search: debouncedSearch || undefined, page, pageSize: PAGE_SIZE },
       controller.signal,
     )
@@ -59,7 +47,7 @@ export default function AuditLogPage() {
       });
 
     return () => controller.abort();
-  }, [requestKey, action, debouncedSearch, page]);
+  }, [requestKey, action, debouncedSearch, page, platform]);
 
   const data = result?.data ?? null;
   const errorMessage = !loading ? (result?.error ?? null) : null;
@@ -69,7 +57,11 @@ export default function AuditLogPage() {
     <div>
       <div className="page-header">
         <h1>Nhật ký thao tác</h1>
-        <p>Lịch sử các thao tác quan trọng trong hệ thống (chỉ đọc)</p>
+        <p>
+          {platform
+            ? 'Lịch sử thao tác của toàn hệ thống, mọi tổ chức (chỉ đọc)'
+            : 'Lịch sử thao tác trong tổ chức của bạn, chỉ chủ sở hữu xem được (chỉ đọc)'}
+        </p>
       </div>
 
       <div className="toolbar">
@@ -132,6 +124,7 @@ export default function AuditLogPage() {
               <thead>
                 <tr>
                   <th>Thời gian</th>
+                  {platform && <th>Tổ chức</th>}
                   <th>Người thực hiện</th>
                   <th>Hành động</th>
                   <th>Nội dung</th>
@@ -142,6 +135,7 @@ export default function AuditLogPage() {
                 {data.items.map((log) => (
                   <tr key={log.id}>
                     <td style={{ whiteSpace: 'nowrap' }}>{formatDateTime(log.createdAt)}</td>
+                    {platform && <td>{log.orgName ?? '—'}</td>}
                     <td>{log.actorEmail ?? '—'}</td>
                     <td>
                       <span

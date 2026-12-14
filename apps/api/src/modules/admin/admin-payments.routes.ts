@@ -94,6 +94,7 @@ export async function adminPaymentRoutes(app: FastifyInstance) {
 
     await recordAudit(request, {
       action: 'PAYMENT_CONFIRMED',
+      orgId: org.id,
       actorUserId: request.user.sub,
       entityType: 'PaymentRequest',
       entityId: pay.id,
@@ -124,6 +125,7 @@ export async function adminPaymentRoutes(app: FastifyInstance) {
     });
     await recordAudit(request, {
       action: 'PAYMENT_REJECTED',
+      orgId: pay.orgId,
       actorUserId: request.user.sub,
       entityType: 'PaymentRequest',
       entityId: pay.id,

@@ -6,6 +6,8 @@ import type { Employee, EmployeeListResponse, EmployeeStatus } from '../api/empl
 import { listDepartments, listPositions } from '../api/lookups';
 import type { DepartmentOption, PositionOption } from '../api/lookups';
 import AccountModal from '../components/AccountModal';
+import Avatar from '../components/Avatar';
+import PersonModal from '../components/PersonModal';
 import EmployeeFormModal from '../components/EmployeeFormModal';
 import SalaryModal from '../components/SalaryModal';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
@@ -37,6 +39,7 @@ export default function EmployeesPage() {
   // ===== Hộp thoại và thông báo =====
   const [modal, setModal] = useState<ModalState>(null);
   const [accountFor, setAccountFor] = useState<Employee | null>(null);
+  const [viewId, setViewId] = useState<string | null>(null);
   const [salaryFor, setSalaryFor] = useState<Employee | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -276,7 +279,11 @@ export default function EmployeesPage() {
                   <tr key={emp.id}>
                     <td className="mono">{emp.employeeCode}</td>
                     <td>
-                      <div className="cell-name">{emp.fullName}</div>
+                      <div className="cell-name">
+                        <button type="button" className="link-btn" onClick={() => setViewId(emp.id)}>
+                          <Avatar name={emp.fullName} url={emp.avatarUrl} size={26} /> {emp.fullName}
+                        </button>
+                      </div>
                       <div className="cell-sub">{emp.email}</div>
                     </td>
                     <td>{emp.department?.name ?? '—'}</td>
@@ -374,6 +381,8 @@ export default function EmployeesPage() {
           }}
         />
       )}
+
+      {viewId && <PersonModal personId={viewId} onClose={() => setViewId(null)} />}
 
       {/* ===== Hộp thoại cấp tài khoản ===== */}
       {accountFor && (

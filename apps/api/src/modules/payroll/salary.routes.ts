@@ -33,12 +33,28 @@ const itemSchema = z
 const profileSchema = z.object({
   baseSalary: z.number().int().min(0).max(LIMITS.maxBase),
   items: z.array(itemSchema).max(LIMITS.maxItems),
+  // Cách tính công riêng của nhân viên (mặc định thứ Hai đến thứ Sáu, 8 giờ/ngày, công chuẩn theo tháng)
+  workDaysPerMonth: z.number().int().min(1).max(31).nullable().optional(),
+  hoursPerDay: z.number().int().min(1).max(24).optional(),
+  workSaturday: z.boolean().optional(),
+  annualLeavePct: z.number().int().min(0).max(100).optional(),
+  sickLeavePct: z.number().int().min(0).max(100).optional(),
+  attendanceBonus: z.number().int().min(0).max(LIMITS.maxFixed).optional(),
 });
 
 async function loadProfile(employeeId: string) {
   const profile = await prisma.salaryProfile.findUnique({
     where: { employeeId },
-    select: { id: true, baseSalary: true },
+    select: {
+      id: true,
+      baseSalary: true,
+      workDaysPerMonth: true,
+      hoursPerDay: true,
+      workSaturday: true,
+      annualLeavePct: true,
+      sickLeavePct: true,
+      attendanceBonus: true,
+    },
   });
   if (!profile) return null;
 
@@ -47,7 +63,8 @@ async function loadProfile(employeeId: string) {
     orderBy: [{ type: 'asc' }, { name: 'asc' }],
     select: { id: true, type: true, name: true, kind: true, value: true },
   });
-  return { baseSalary: profile.baseSalary, items };
+  const { id: _id, ...config } = profile;
+  return { ...config, items };
 }
 
 export async function salaryRoutes(app: FastifyInstance) {
@@ -97,7 +114,7 @@ export async function salaryRoutes(app: FastifyInstance) {
     if (!parsed.success) {
       return reply.code(400).send(formatIssues(parsed.error));
     }
-    const { baseSalary, items } = parsed.data;
+    const { baseSalary, items, ...config } = parsed.data;
 
     const employee = await prisma.employee.findUnique({
       where: { id: params.data.employeeId, orgId: orgOf(request).orgId },
@@ -108,7 +125,7 @@ export async function salaryRoutes(app: FastifyInstance) {
     }
 
     // Chống tự tăng lương
-    if (employee.userId === request.user.sub) {
+    if (employee.userId === request.user.sub && !orgOf(request).isOwner) {
       return reply.code(403).send({ message: MSG.selfEdit });
     }
 
@@ -121,8 +138,8 @@ export async function salaryRoutes(app: FastifyInstance) {
     await prisma.$transaction(async (tx) => {
       const profile = await tx.salaryProfile.upsert({
         where: { employeeId: employee.id },
-        update: { baseSalary },
-        create: { employeeId: employee.id, baseSalary },
+        update: { baseSalary, ...config },
+        create: { employeeId: employee.id, orgId: orgOf(request).orgId, baseSalary, ...config },
         select: { id: true },
       });
       await tx.salaryItem.deleteMany({ where: { profileId: profile.id } });

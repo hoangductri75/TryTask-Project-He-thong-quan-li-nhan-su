@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
-import { Building2, LogOut, Menu, MessageCircle, Receipt, X } from 'lucide-react';
+import { Link, NavLink, Outlet } from 'react-router';
+import { Building2, LogOut, Menu, MessageCircle, Receipt, ScrollText, User, X } from 'lucide-react';
 import { listAdminOrgs, listAdminPayments } from '../api/admin';
 import { useAuth } from '../auth/useAuth';
 import './layout/layout.css';
@@ -44,13 +44,21 @@ export default function AdminLayout() {
       {open && <div className="sidebar-overlay" onClick={() => setOpen(false)} />}
 
       <aside className={`sidebar ${open ? 'sidebar--open' : ''}`}>
-        <div className="sidebar-brand">
+        <Link className="sidebar-brand sidebar-brand--link" to="/admin" onClick={() => setOpen(false)}>
           <img className="sidebar-logo" src="/logo.png" alt="TryTask" />
           <span className="sidebar-title">TryTask</span>
-          <button className="icon-btn sidebar-close" onClick={() => setOpen(false)} aria-label="Đóng menu">
+          <button
+            type="button"
+            className="icon-btn sidebar-close"
+            onClick={(e) => {
+              e.preventDefault();
+              setOpen(false);
+            }}
+            aria-label="Đóng menu"
+          >
             <X size={20} />
           </button>
-        </div>
+        </Link>
 
         <nav className="sidebar-nav" aria-label="Quản trị ứng dụng">
           <div className="nav-section">Quản trị ứng dụng</div>
@@ -68,6 +76,10 @@ export default function AdminLayout() {
             <span>Hỗ trợ</span>
             {unread > 0 && <span className="admin-nav-badge">{unread}</span>}
           </NavLink>
+          <NavLink to="/admin/audit" className={linkClass} onClick={() => setOpen(false)}>
+            <ScrollText size={18} />
+            <span>Nhật ký hệ thống</span>
+          </NavLink>
         </nav>
       </aside>
 
@@ -77,6 +89,10 @@ export default function AdminLayout() {
             <Menu size={20} />
           </button>
           <div className="header-spacer" />
+          <Link className="btn-outline header-switch" to="/dashboard" title="Chuyển sang giao diện người dùng (làm việc trong tổ chức của bạn)">
+            <User size={16} />
+            <span>Giao diện người dùng</span>
+          </Link>
           <div className="header-user">
             <span className="avatar" aria-hidden="true">
               {initial}

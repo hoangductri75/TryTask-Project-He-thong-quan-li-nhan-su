@@ -45,6 +45,11 @@ model User {
   selfRegistered  Boolean   @default(false) @map("self_registered")
   emailVerifiedAt DateTime? @map("email_verified_at")
   googleSub       String?   @unique @map("google_sub")
+  payPinHash        String?   @map("pay_pin_hash")
+  payPinFails       Int       @default(0) @map("pay_pin_fails")
+  payPinLockedUntil DateTime? @map("pay_pin_locked_until")
+  avatarPath      String?   @map("avatar_path")
+  coverPath       String?   @map("cover_path")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
@@ -56,6 +61,8 @@ model User {
   createdTasks   Task[]         @relation("TaskCreator")
   taskComments   TaskComment[]
   notifications  Notification[]
+  chatMembers    ConversationMember[]
+  chatMessages   ChatMessage[]
 
   @@map("users")
 }
@@ -112,6 +119,9 @@ model Employee {
   email        String
   phone        String?
   address      String?
+  // CCCD/CMND: lưu mã hóa; chỉ giữ riêng 3 số cuối (không mã hóa) để hiển thị dạng che
+  nationalIdEnc   String? @map("national_id_enc")
+  nationalIdLast3 String? @map("national_id_last3")
   hireDate     DateTime       @map("hire_date") @db.Date
   status       EmployeeStatus @default(ACTIVE)
 
@@ -341,6 +351,13 @@ model SalaryProfile {
   id         String   @id @default(uuid())
   employeeId String   @unique @map("employee_id")
   baseSalary Int      @map("base_salary")
+  // Cách tính công của riêng nhân viên này (null = theo kỳ lương)
+  workDaysPerMonth Int?    @map("work_days_per_month")
+  hoursPerDay      Int     @default(8) @map("hours_per_day")
+  workSaturday     Boolean @default(false) @map("work_saturday")
+  annualLeavePct   Int     @default(100) @map("annual_leave_pct")
+  sickLeavePct     Int     @default(100) @map("sick_leave_pct")
+  attendanceBonus  Int     @default(0) @map("attendance_bonus")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
@@ -398,8 +415,9 @@ model Payslip {
   employeeName    String   @map("employee_name")
   baseSalary      Int      @map("base_salary")
   standardDays    Int      @map("standard_days")
-  paidDays        Int      @map("paid_days")
-  unpaidLeaveDays Int      @map("unpaid_leave_days")
+  paidDays        Float    @map("paid_days")
+  unpaidLeaveDays Float    @map("unpaid_leave_days")
+  manualPaidDays  Float?   @map("manual_paid_days")
   earnedBase      Int      @map("earned_base")
   allowancesTotal Int      @map("allowances_total")
   deductionsTotal Int      @map("deductions_total")
@@ -425,6 +443,7 @@ model PayslipItem {
   type      SalaryItemType
   name      String
   amount    Int
+  manual    Boolean        @default(false)
 
   payslip Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
 
@@ -487,6 +506,7 @@ model Organization {
   payrollPeriods    PayrollPeriod[]
   payslips          Payslip[]
   auditLogs         AuditLog[]
+  conversations     Conversation[]
 
   @@map("organizations")
 }
@@ -580,4 +600,64 @@ model SupportMessage {
 
   @@index([orgId, createdAt])
   @@map("support_messages")
+}
+
+
+// ===== Chat nội bộ =====
+
+enum ConversationType {
+  DIRECT
+  GROUP
+}
+
+model Conversation {
+  id            String           @id @default(uuid())
+  orgId         String           @map("org_id")
+  type          ConversationType
+  name          String?
+  directKey     String?          @map("direct_key") // "idNhỏ:idLớn" để mỗi cặp người chỉ có một cuộc trò chuyện riêng
+  createdById   String           @map("created_by_id")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  lastMessageAt DateTime         @default(now()) @map("last_message_at")
+
+  org      Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  members  ConversationMember[]
+  messages ChatMessage[]
+
+  @@unique([orgId, directKey])
+  @@index([orgId])
+  @@map("conversations")
+}
+
+model ConversationMember {
+  id             String   @id @default(uuid())
+  conversationId String   @map("conversation_id")
+  userId         String   @map("user_id")
+  lastReadAt     DateTime @default(now()) @map("last_read_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_members")
+}
+
+model ChatMessage {
+  id             String   @id @default(uuid())
+  conversationId String   @map("conversation_id")
+  senderId       String   @map("sender_id")
+  body           String   @default("")
+  fileName       String?  @map("file_name")
+  fileType       String?  @map("file_type")
+  fileSize       Int?     @map("file_size")
+  filePath       String?  @map("file_path")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("chat_messages")
 }

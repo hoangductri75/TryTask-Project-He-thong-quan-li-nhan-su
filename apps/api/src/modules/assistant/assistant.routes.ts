@@ -14,7 +14,6 @@ import { answerAttendanceToday, answerLeaveBalance, answerMyLeaveRequests } from
 import { getHistory, remember } from './memory.js';
 import { detectIntent, normalize } from './nlu.js';
 import { answerMyProfile } from './profile-data.js';
-import { fetchPayslip, salaryAnswer } from './payslip.js';
 import { answerMyTasks, answerTaskAssigners } from './tasks-data.js';
 import { DEFAULT_SUGGESTIONS } from './types.js';
 import type { Answer } from './types.js';
@@ -60,7 +59,7 @@ const ASSIGNER_PATTERN = /\b(ai|nguoi nao) giao\b|\bnguoi giao\b|\bgiao boi\b|\b
 const WORK_PATTERN = /\b(so cong|bao nhieu cong|may cong|du cong|ngay cong|cong thang|di lam (may|bao nhieu) ngay)\b/;
 const SALARY_PATTERN = /\b(luong|phieu luong|thuc nhan|thu nhap|tien luong)\b/;
 const PROFILE_PATTERN =
-  /\b(ho so cua toi|thong tin cua toi|thong tin ca nhan cua toi|phong ban cua toi|chuc vu cua toi|ngay vao lam|vao lam khi nao|toi lam o phong nao|toi lam phong nao)\b/;
+  /\b(quan ly cua toi|sep cua toi|ai quan ly toi|ho so cua toi|thong tin cua toi|thong tin ca nhan cua toi|phong ban cua toi|chuc vu cua toi|ngay vao lam|vao lam khi nao|toi lam o phong nao|toi lam phong nao)\b/;
 
 type Logger = FastifyInstance['log'];
 type Resolved = { answer: Answer; keep: boolean }; // keep = có nhớ vào bộ nhớ hội thoại hay không
@@ -129,14 +128,17 @@ async function resolveAnswer(
     return { answer: await answerMyProfile(userId), keep: false };
   }
 
+  // Lương được bảo vệ bằng mã PIN nên trợ lý không đọc số liệu lương: chỉ hướng dẫn mở trang Lương của tôi
   if (!howto && SALARY_PATTERN.test(plain)) {
-    const lines = await fetchPayslip(app, authorization);
-    // Chỉ khi bật cả hai công tắc thì mới cho AI tư vấn dựa trên số liệu lương
-    if (env.ASSISTANT_SHARE_SALARY && env.ASSISTANT_SHARE_CONTEXT && aiEnabled() && lines && lines.length > 0) {
-      const viaAi = await answerFreeText(userId, message, log, lines);
-      if (viaAi !== FALLBACK && viaAi !== LIMITED_ANSWER) return { answer: viaAi, keep: false };
-    }
-    return { answer: salaryAnswer(lines), keep: false };
+    return {
+      answer: {
+        reply:
+          'Thông tin lương của bạn được bảo vệ bằng mã PIN 6 số nên mình không đọc thay bạn. Bạn mở mục Lương của tôi, nhập PIN để xem thu nhập tháng này và lịch sử các tháng.',
+        action: { label: 'Mở Lương của tôi', to: '/payslips' },
+        suggestions: DEFAULT_SUGGESTIONS,
+      },
+      keep: false,
+    };
   }
 
   const intent = detectIntent(message);

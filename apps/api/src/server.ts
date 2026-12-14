@@ -23,10 +23,12 @@ import { taskRoutes } from './modules/tasks/tasks.routes.js';
 import { notificationRoutes } from './modules/notifications/notifications.routes.js';
 import { salaryRoutes } from './modules/payroll/salary.routes.js';
 import { payrollRoutes } from './modules/payroll/payroll.routes.js';
+import { payPinRoutes } from './modules/payroll/pay-pin.routes.js';
 import { assistantRoutes } from './modules/assistant/assistant.routes.js';
 import multipart from '@fastify/multipart';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 import { adminDeleteRoutes } from './modules/admin/admin-delete.routes.js';
+import { adminAuditRoutes } from './modules/admin/admin-audit.routes.js';
 import { startExpiryReminders } from './modules/billing/expiry-reminder.js';
 import { orgStatusRoutes } from './modules/orgs/org-status.routes.js';
 import { billingRoutes } from './modules/billing/billing.routes.js';
@@ -35,9 +37,13 @@ import { adminSupportRoutes } from './modules/admin/admin-support.routes.js';
 import { adminPaymentRoutes } from './modules/admin/admin-payments.routes.js';
 import { organizationRoutes } from './modules/orgs/orgs.routes.js';
 import { announcementRoutes } from './modules/orgs/announcements.routes.js';
+import { chatRoutes } from './modules/chat/chat.routes.js';
+import { nationalIdRoutes } from './modules/employees/national-id.routes.js';
 
 const app = Fastify({
   logger: true,
+  // Cho phép request lớn (ảnh, tệp chat); giới hạn từng tệp do multipart kiểm soát riêng
+  bodyLimit: 30 * 1024 * 1024,
   // Môi trường thật: Backend đứng sau Caddy, nên tin địa chỉ IP thật mà Caddy chuyển tiếp
   trustProxy: env.NODE_ENV === 'production',
 });
@@ -75,6 +81,8 @@ app.get('/health', async () => {
   return { status: 'ok', message: 'HRM API dang chay' };
 });
 
+// Nhận tệp tải lên: phải đăng ký TRƯỚC mọi route có tải tệp (ảnh hồ sơ, hỗ trợ, chat)
+await app.register(multipart, { limits: { fileSize: 25 * 1024 * 1024, files: 1, fields: 5 } });
 await app.register(authRoutes);
 await app.register(registerRoutes);
 await app.register(googleRoutes);
@@ -84,6 +92,7 @@ await app.register(positionRoutes);
 await app.register(employeeRoutes);
 await app.register(employeeAccountRoutes);
 await app.register(meRoutes);
+await app.register(nationalIdRoutes);
 await app.register(attendanceRoutes);
 await app.register(leaveRoutes);
 await app.register(dashboardRoutes);
@@ -91,9 +100,9 @@ await app.register(auditRoutes);
 await app.register(orgRoutes);
 await app.register(organizationRoutes);
 await app.register(announcementRoutes);
-await app.register(multipart, { limits: { fileSize: 25 * 1024 * 1024, files: 1, fields: 5 } });
 await app.register(adminRoutes);
 await app.register(adminDeleteRoutes);
+await app.register(adminAuditRoutes);
 await app.register(orgStatusRoutes);
 await app.register(billingRoutes);
 await app.register(supportRoutes);
@@ -103,6 +112,8 @@ await app.register(adminPaymentRoutes);
 await app.register(notificationRoutes);
 await app.register(salaryRoutes);
 await app.register(payrollRoutes);
+await app.register(payPinRoutes);
+await app.register(chatRoutes);
 await app.register(assistantRoutes); // trợ lý ảo
 
 startExpiryReminders();

@@ -5,46 +5,77 @@ import {
   ClipboardCheck,
   Clock,
   CreditCard,
-  MessageCircle,
   LayoutDashboard,
   ListTodo,
+  MessageCircle,
   Network,
   Receipt,
   ScrollText,
   User,
+  UserCheck,
   Users,
   Wallet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Role } from '../api/auth';
 
+export type NavGroup = 'overview' | 'personal' | 'manage' | 'shared';
+
 export type NavItem = {
   label: string;
   to: string;
   icon: LucideIcon;
-  roles?: Role[]; // không ghi = mọi vai trò đều thấy
-  ready: boolean; // false = module chưa xây, hiện mờ "Sắp có"
+  group: NavGroup;
+  anyOf?: string[]; // cần ít nhất một quyền (chủ sở hữu luôn thấy)
+  ownerOnly?: boolean; // chỉ chủ sở hữu
 };
 
-export const navItems: NavItem[] = [
-  { label: 'Tổng quan', to: '/dashboard', icon: LayoutDashboard, ready: true },
-  { label: 'Hồ sơ của tôi', to: '/me', icon: User, ready: true },
-  { label: 'Tổ chức', to: '/organization', icon: Briefcase, ready: true },
-  { label: 'Gói và thanh toán', to: '/billing', icon: CreditCard, ready: true },
-  { label: 'Hỗ trợ', to: '/support', icon: MessageCircle, ready: true },
-  { label: 'Phiếu lương của tôi', to: '/payslips', icon: Receipt, ready: true },
-  { label: 'Nhân viên', to: '/employees', icon: Users, roles: ['ADMIN', 'HR'], ready: true },
-  { label: 'Phòng ban', to: '/departments', icon: Building2, roles: ['ADMIN', 'HR', 'MANAGER'], ready: true },
-  { label: 'Sơ đồ tổ chức', to: '/org-chart', icon: Network, ready: true },
-  { label: 'Chấm công', to: '/attendance', icon: Clock, ready: true },
-  { label: 'Nghỉ phép', to: '/leave', icon: CalendarCheck, ready: true },
-  { label: 'Phê duyệt', to: '/approvals', icon: ClipboardCheck, roles: ['ADMIN', 'HR', 'MANAGER'], ready: true },
-  { label: 'Công việc', to: '/tasks', icon: ListTodo, ready: true },
-  { label: 'Bảng lương', to: '/payroll', icon: Wallet, roles: ['ADMIN', 'HR'], ready: true },
-  { label: 'Nhật ký', to: '/audit', icon: ScrollText, roles: ['ADMIN'], ready: true },
+// Nhóm quản lý: quyền để vào các trang quản lý nhân sự
+const MANAGERIAL = [
+  'employees.view_all',
+  'employees.manage',
+  'departments.manage',
+  'attendance.view_team',
+  'attendance.view_all',
+  'leave.approve_team',
+  'leave.approve_all',
 ];
 
-// Tên vai trò hiển thị cho người dùng
+export const navItems: NavItem[] = [
+  { label: 'Tổng quan', to: '/dashboard', icon: LayoutDashboard, group: 'overview' },
+
+  { label: 'Hồ sơ của tôi', to: '/me', icon: User, group: 'personal' },
+  { label: 'Lương của tôi', to: '/payslips', icon: Receipt, group: 'personal' },
+  { label: 'Chấm công', to: '/attendance', icon: Clock, group: 'personal' },
+  { label: 'Nghỉ phép', to: '/leave', icon: CalendarCheck, group: 'personal' },
+  { label: 'Công việc', to: '/tasks', icon: ListTodo, group: 'personal' },
+
+  {
+    label: 'Tổ chức',
+    to: '/organization',
+    icon: Briefcase,
+    group: 'manage',
+    anyOf: ['org.manage', 'members.manage', 'roles.manage', 'accounts.manage', 'announcement.send'],
+  },
+  { label: 'Gói và thanh toán', to: '/billing', icon: CreditCard, group: 'manage', ownerOnly: true },
+  { label: 'Hỗ trợ', to: '/support', icon: MessageCircle, group: 'manage', ownerOnly: true },
+  { label: 'Nhân viên', to: '/employees', icon: Users, group: 'manage', anyOf: ['employees.view_all', 'employees.manage'] },
+  { label: 'Phòng ban', to: '/departments', icon: Building2, group: 'manage', anyOf: MANAGERIAL },
+  {
+    label: 'Chấm công nhân viên',
+    to: '/attendance/manage',
+    icon: UserCheck,
+    group: 'manage',
+    anyOf: ['attendance.view_team', 'attendance.view_all', 'employees.view_all', 'employees.manage'],
+  },
+  { label: 'Phê duyệt', to: '/approvals', icon: ClipboardCheck, group: 'manage', anyOf: ['leave.approve_team', 'leave.approve_all'] },
+  { label: 'Bảng lương', to: '/payroll', icon: Wallet, group: 'manage', anyOf: ['payroll.view', 'payroll.manage', 'payroll.finalize'] },
+  { label: 'Nhật ký', to: '/audit', icon: ScrollText, group: 'manage', ownerOnly: true },
+
+  { label: 'Sơ đồ tổ chức', to: '/org-chart', icon: Network, group: 'shared' },
+];
+
+// Tên vai trò cũ (chỉ còn dùng cho tài khoản hệ thống, không dùng để phân quyền)
 export const roleLabels: Record<Role, string> = {
   ADMIN: 'Quản trị viên',
   HR: 'Nhân sự',

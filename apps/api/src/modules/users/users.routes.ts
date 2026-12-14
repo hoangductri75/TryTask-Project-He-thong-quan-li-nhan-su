@@ -4,7 +4,8 @@ import argon2 from 'argon2';
 import { z } from 'zod';
 import { recordAudit } from '../../lib/audit.js';
 import { prisma } from '../../lib/prisma.js';
-import { authenticate, requireRole } from '../../middlewares/auth.js';
+import { authenticate } from '../../middlewares/auth.js';
+import { requirePlatformAdmin } from '../admin/admin.routes.js';
 
 const createUserSchema = z.object({
   email: z.string().email().max(254),
@@ -13,10 +14,10 @@ const createUserSchema = z.object({
 });
 
 export async function userRoutes(app: FastifyInstance) {
-  // Tạo tài khoản mới: phải đăng nhập VÀ phải là ADMIN
+  // Tạo tài khoản hệ thống: chỉ chủ ứng dụng (tổ chức cấp tài khoản cho nhân viên qua /employees/:id/account)
   app.post(
     '/users',
-    { preHandler: [authenticate, requireRole('ADMIN')] },
+    { preHandler: [authenticate, requirePlatformAdmin] },
     async (request, reply) => {
       const parsed = createUserSchema.safeParse(request.body);
       if (!parsed.success) {

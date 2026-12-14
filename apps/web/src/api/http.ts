@@ -115,6 +115,11 @@ async function request(path: string, init: RequestInit): Promise<Response> {
   return res;
 }
 
+// Mở một luồng dài (chat thời gian thực) kèm token đăng nhập; tự làm mới token khi hết hạn
+export function apiRaw(path: string, init: RequestInit = {}): Promise<Response> {
+  return request(path, init);
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await request(path, init);
   if (!res.ok) {

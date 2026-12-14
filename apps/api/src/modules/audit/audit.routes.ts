@@ -15,11 +15,16 @@ const listQuery = z.object({
 });
 
 export async function auditRoutes(app: FastifyInstance) {
-  // Chỉ ADMIN được xem. Cố ý KHÔNG có route sửa hoặc xóa nhật ký.
+  // Chỉ Chủ sở hữu tổ chức được xem, và chỉ thấy nhật ký của tổ chức mình. Cố ý KHÔNG có route sửa hoặc xóa.
   app.get(
     '/audit-logs',
-    { preHandler: [authenticate, requireOrg('audit.view')] },
+    { preHandler: [authenticate, requireOrg()] },
     async (request, reply) => {
+      // Nhật ký chứa thao tác của mọi người: chỉ Chủ sở hữu của chính tổ chức này được xem
+      if (!orgOf(request).isOwner) {
+        return reply.code(403).send({ message: 'Ban khong co quyen thuc hien thao tac nay' });
+      }
+
       const parsed = listQuery.safeParse(request.query);
       if (!parsed.success) {
         return reply.code(400).send(formatIssues(parsed.error));

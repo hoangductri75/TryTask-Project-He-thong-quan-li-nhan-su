@@ -1,0 +1,26 @@
+.pin-gate {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+  margin: 24px auto;
+  padding: 24px;
+  text-align: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+.pin-gate h2 { margin: 0; font-size: 18px; }
+.pin-gate p { margin: 0; color: var(--color-text-muted); font-size: 14px; }
+.pin-gate .field { text-align: left; }
+.pin-input { letter-spacing: 6px; text-align: center; font-size: 18px; }
+.my-pay { display: grid; gap: 20px; max-width: 640px; }
+.my-pay-toolbar { display: flex; justify-content: flex-end; }
+.my-pay-toolbar .btn-outline { display: inline-flex; align-items: center; gap: 6px; }
+.my-pay-config { display: flex; flex-wrap: wrap; gap: 8px; }
+.my-pay-title { margin: 0 0 8px; font-size: 16px; }
+.my-pay-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+.my-pay-table th, .my-pay-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--color-border); }
+.my-pay-table tbody tr { cursor: pointer; }
+.my-pay-table tbody tr:hover, .my-pay-table tr.is-selected { background: #f1f5ff; }
+
+.link-btn { padding: 0; border: 0; background: none; color: var(--color-primary); font: inherit; cursor: pointer; text-decoration: underline; }

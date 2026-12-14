@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import PersonModal from '../components/PersonModal';
 import { ApiError, isAbortError } from '../api/http';
 import { getOrgChart } from '../api/org';
 import type { OrgEmployee } from '../api/org';
@@ -24,7 +25,17 @@ function buildTree(employees: OrgEmployee[]): TreeNode[] {
   return roots;
 }
 
-function NodeView({ node, depth, mode }: { node: TreeNode; depth: number; mode: Mode }) {
+function NodeView({
+  node,
+  depth,
+  mode,
+  onView,
+}: {
+  node: TreeNode;
+  depth: number;
+  mode: Mode;
+  onView: (id: string) => void;
+}) {
   const { employee, children } = node;
 
   const card = (
@@ -33,7 +44,17 @@ function NodeView({ node, depth, mode }: { node: TreeNode; depth: number; mode: 
         {employee.fullName.charAt(0).toUpperCase()}
       </span>
       <span>
-        <span className="org-name">{employee.fullName}</span>
+        <button
+          type="button"
+          className="org-name org-name--link"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onView(employee.id);
+          }}
+        >
+          {employee.fullName}
+        </button>
         <span className="org-sub">
           {[employee.position, employee.department].filter(Boolean).join(' · ') ||
             employee.employeeCode}
@@ -59,7 +80,7 @@ function NodeView({ node, depth, mode }: { node: TreeNode; depth: number; mode: 
         </summary>
         <ul className="org-children">
           {children.map((child) => (
-            <NodeView key={child.employee.id} node={child} depth={depth + 1} mode={mode} />
+            <NodeView key={child.employee.id} node={child} depth={depth + 1} mode={mode} onView={onView} />
           ))}
         </ul>
       </details>
@@ -70,6 +91,7 @@ function NodeView({ node, depth, mode }: { node: TreeNode; depth: number; mode: 
 export default function OrgChartPage() {
   const [reload, setReload] = useState(0);
   const [mode, setMode] = useState<Mode>('default');
+  const [viewId, setViewId] = useState<string | null>(null);
   const [result, setResult] = useState<Loaded | null>(null);
 
   const key = String(reload);
@@ -141,11 +163,13 @@ export default function OrgChartPage() {
           {/* key={mode}: đổi chế độ thì vẽ lại cây để áp dụng mở hoặc thu gọn */}
           <ul className="org-tree" key={mode}>
             {roots.map((node) => (
-              <NodeView key={node.employee.id} node={node} depth={0} mode={mode} />
+              <NodeView key={node.employee.id} node={node} depth={0} mode={mode} onView={setViewId} />
             ))}
           </ul>
         </>
       )}
+
+      {viewId && <PersonModal personId={viewId} onClose={() => setViewId(null)} />}
     </div>
   );
 }

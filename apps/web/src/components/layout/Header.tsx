@@ -1,6 +1,7 @@
-import { LogOut, Menu } from 'lucide-react';
+import { Link } from 'react-router';
+import { Bot, LogOut, Menu, Shield } from 'lucide-react';
 import { useAuth } from '../../auth/useAuth';
-import { roleLabels } from '../../config/navigation';
+import { useOrg } from '../../org/useOrg';
 import NotificationBell from './NotificationBell';
 import OrgSwitcher from './OrgSwitcher';
 
@@ -10,6 +11,7 @@ type Props = {
 
 export default function Header({ onMenuClick }: Props) {
   const { user, signOut } = useAuth();
+  const { current } = useOrg();
   const initial = user?.email.charAt(0).toUpperCase() ?? '?';
 
   return (
@@ -23,6 +25,22 @@ export default function Header({ onMenuClick }: Props) {
 
       <div className="header-spacer" />
 
+      {user?.isPlatformAdmin && (
+        <Link className="btn-outline header-switch" to="/admin" title="Chuyển sang khu quản trị ứng dụng">
+          <Shield size={16} />
+          <span>Quản trị ứng dụng</span>
+        </Link>
+      )}
+
+      <button
+        className="icon-btn"
+        aria-label="Trợ lý TryTask"
+        title="Trợ lý TryTask"
+        onClick={() => window.dispatchEvent(new Event('trytask:toggle-assistant'))}
+      >
+        <Bot size={20} />
+      </button>
+
       <NotificationBell />
 
       <div className="header-user">
@@ -31,7 +49,7 @@ export default function Header({ onMenuClick }: Props) {
         </span>
         <div className="header-user-info">
           <span className="header-email">{user?.email}</span>
-          <span className="badge">{user ? roleLabels[user.role] : ''}</span>
+          <span className="badge">{current?.roleName ?? ''}</span>
         </div>
         <button className="icon-btn" onClick={signOut} aria-label="Đăng xuất" title="Đăng xuất">
           <LogOut size={18} />

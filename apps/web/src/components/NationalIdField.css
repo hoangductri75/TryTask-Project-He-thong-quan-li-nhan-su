@@ -1,0 +1,5 @@
+.nid { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nid-value { font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }
+.nid-btn { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--color-text-muted); cursor: pointer; }
+.nid-btn:hover:not(:disabled) { background: rgba(31, 35, 41, 0.06); color: var(--color-text); }
+.nid-note { width: 100%; font-size: 12px; color: var(--color-danger); }

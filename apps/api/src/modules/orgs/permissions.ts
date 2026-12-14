@@ -4,7 +4,6 @@ export const PERMISSION_KEYS = [
   'members.manage',
   'roles.manage',
   'accounts.manage',
-  'audit.view',
   'employees.view_all',
   'employees.manage',
   'departments.manage',
@@ -27,7 +26,6 @@ export const PERMISSION_INFO: Record<PermissionKey, { label: string; group: stri
   'members.manage': { label: 'Quản lý thành viên (đổi vai trò, xóa)', group: 'Tổ chức' },
   'roles.manage': { label: 'Tạo và sửa vai trò', group: 'Tổ chức' },
   'accounts.manage': { label: 'Quản lý tài khoản hệ thống', group: 'Hệ thống' },
-  'audit.view': { label: 'Xem nhật ký thao tác', group: 'Hệ thống' },
   'employees.view_all': { label: 'Xem hồ sơ mọi nhân viên', group: 'Nhân sự' },
   'employees.manage': { label: 'Thêm và sửa hồ sơ nhân viên', group: 'Nhân sự' },
   'departments.manage': { label: 'Quản lý phòng ban và chức vụ', group: 'Nhân sự' },
@@ -66,8 +64,8 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
   },
   {
     name: 'Quản trị hệ thống',
-    description: 'Bộ phận IT: tài khoản, vai trò, nhật ký. Không xem dữ liệu nhân sự và lương',
-    permissions: ['members.manage', 'roles.manage', 'accounts.manage', 'audit.view'],
+    description: 'Bộ phận IT: tài khoản và vai trò. Không xem dữ liệu nhân sự, lương và nhật ký',
+    permissions: ['members.manage', 'roles.manage', 'accounts.manage'],
   },
   {
     name: 'Nhân sự',
