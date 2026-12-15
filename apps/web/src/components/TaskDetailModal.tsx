@@ -1,11 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { X } from 'lucide-react';
+import { FileText, Paperclip, X } from 'lucide-react';
 import { isAbortError } from '../api/http';
-import { addComment, changeTaskStatus, deleteTask, getTask } from '../api/tasks';
-import type { Task, TaskComment, TaskStatus } from '../api/tasks';
+import {
+  addComment,
+  changeTaskStatus,
+  decideApproval,
+  deleteTask,
+  deleteTaskFile,
+  downloadTaskFile,
+  getTask,
+  uploadTaskFile,
+} from '../api/tasks';
+import type { Task, TaskAttachment, TaskComment, TaskStatus } from '../api/tasks';
 import { formatDate } from '../utils/format';
 import {
+  approvalLabels,
   isOverdue,
   priorityLabels,
   taskErrorText,
@@ -21,7 +31,7 @@ type Props = {
   onChanged: (message: string | null) => void; // báo trang danh sách tải lại
 };
 
-type Loaded = { key: string; task: Task | null; comments: TaskComment[]; error: string | null };
+type Loaded = { key: string; task: Task | null; comments: TaskComment[]; attachments: TaskAttachment[]; error: string | null };
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false });
@@ -34,6 +44,7 @@ export default function TaskDetailModal({ taskId, onClose, onEdit, onChanged }: 
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [decisionNote, setDecisionNote] = useState('');
 
   const key = `${taskId}|${reload}`;
 
@@ -46,10 +57,10 @@ export default function TaskDetailModal({ taskId, onClose, onEdit, onChanged }: 
     const controller = new AbortController();
 
     getTask(taskId, controller.signal)
-      .then(({ task, comments }) => setResult({ key, task, comments, error: null }))
+      .then(({ task, comments, attachments }) => setResult({ key, task, comments, attachments, error: null }))
       .catch((err: unknown) => {
         if (isAbortError(err)) return;
-        setResult({ key, task: null, comments: [], error: taskErrorText(err) });
+        setResult({ key, task: null, comments: [], attachments: [], error: taskErrorText(err) });
       });
 
     return () => controller.abort();
@@ -76,6 +87,14 @@ export default function TaskDetailModal({ taskId, onClose, onEdit, onChanged }: 
       onChanged(null);
     });
 
+  const handleDecision = (decision: 'APPROVED' | 'REJECTED') =>
+    run(async () => {
+      await decideApproval(taskId, decision, decisionNote.trim() || undefined);
+      setDecisionNote('');
+      setReload((c) => c + 1);
+      onChanged(decision === 'APPROVED' ? 'Đã phê duyệt công việc.' : 'Đã từ chối công việc.');
+    });
+
   const handleComment = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const content = comment.trim();
@@ -98,6 +117,21 @@ export default function TaskDetailModal({ taskId, onClose, onEdit, onChanged }: 
 
   const task = result?.task ?? null;
   const comments = result?.comments ?? [];
+  const attachments = result?.attachments ?? [];
+
+  const handleUpload = (file: File | undefined) => {
+    if (!file) return;
+    void run(async () => {
+      await uploadTaskFile(taskId, file);
+      setReload((c) => c + 1);
+    });
+  };
+
+  const handleRemoveFile = (id: string) =>
+    run(async () => {
+      await deleteTaskFile(id);
+      setReload((c) => c + 1);
+    });
 
   return (
     <dialog
@@ -162,6 +196,17 @@ export default function TaskDetailModal({ taskId, onClose, onEdit, onChanged }: 
                   <dt>Người thực hiện</dt>
                   <dd>{task.assignee ? task.assignee.fullName : 'Chưa giao'}</dd>
                 </div>
+                {task.approver && (
+                  <div>
+                    <dt>Người phê duyệt</dt>
+                    <dd>
+                      {task.approver.fullName}{' '}
+                      <span className={`task-badge approval--${task.approvalStatus.toLowerCase()}`}>
+                        {approvalLabels[task.approvalStatus]}
+                      </span>
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>Người tạo</dt>
                   <dd>{task.creator.name}</dd>
@@ -173,6 +218,32 @@ export default function TaskDetailModal({ taskId, onClose, onEdit, onChanged }: 
               </dl>
 
               {task.description && <p className="task-desc">{task.description}</p>}
+
+              {task.approvalNote && task.approvalStatus !== 'PENDING' && (
+                <p className="field-hint">Ý kiến người phê duyệt: {task.approvalNote}</p>
+              )}
+
+              {task.permissions.canDecide && (
+                <div className="approval-box">
+                  <strong>Công việc này đang chờ bạn phê duyệt</strong>
+                  <textarea
+                    aria-label="Ý kiến phê duyệt"
+                    placeholder="Ý kiến (không bắt buộc)"
+                    value={decisionNote}
+                    maxLength={500}
+                    onChange={(e) => setDecisionNote(e.target.value)}
+                    disabled={busy}
+                  />
+                  <div className="approval-actions">
+                    <button className="btn-primary btn-primary--inline" onClick={() => void handleDecision('APPROVED')} disabled={busy}>
+                      Đồng ý
+                    </button>
+                    <button className="btn-outline btn-outline--danger" onClick={() => void handleDecision('REJECTED')} disabled={busy}>
+                      Từ chối
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="task-actions">
                 {task.permissions.canChangeStatus && (
@@ -204,6 +275,38 @@ export default function TaskDetailModal({ taskId, onClose, onEdit, onChanged }: 
                   </button>
                 )}
               </div>
+
+              <h3 className="comments-title">Tài liệu đính kèm ({attachments.length})</h3>
+              {attachments.length === 0 && <p className="field-hint">Chưa có tài liệu nào.</p>}
+              <ul className="task-file-list">
+                {attachments.map((a) => (
+                  <li key={a.id}>
+                    <FileText size={16} aria-hidden="true" />
+                    <button type="button" className="link-button" onClick={() => void run(() => downloadTaskFile(a))}>
+                      {a.name}
+                    </button>
+                    <small>{Math.max(1, Math.round(a.size / 1024))} KB</small>
+                    {a.canDelete && (
+                      <button type="button" aria-label={`Xóa ${a.name}`} onClick={() => void handleRemoveFile(a.id)} disabled={busy}>
+                        <X size={14} />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <label className="task-file-pick">
+                <Paperclip size={16} aria-hidden="true" /> Thêm tài liệu
+                <input
+                  type="file"
+                  hidden
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/*,video/*"
+                  disabled={busy}
+                  onChange={(e) => {
+                    handleUpload(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
 
               <h3 className="comments-title">Bình luận ({comments.length})</h3>
 

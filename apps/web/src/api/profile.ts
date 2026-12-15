@@ -53,6 +53,7 @@ export type Person = {
   avatarUrl: string | null;
   coverUrl: string | null;
   nationalIdMasked: string | null;
+  userId: string | null; // tài khoản đăng nhập của nhân viên (null nếu chưa có), dùng để nhắn tin
 };
 
 export async function getPerson(id: string, signal?: AbortSignal): Promise<Person> {

@@ -8,6 +8,7 @@ import { authenticate } from '../../middlewares/auth.js';
 import { buildAccess, covers, requireOrgAccess } from './access.js';
 import type { OrgAccess } from './access.js';
 import { PERMISSION_INFO, PERMISSION_KEYS } from './permissions.js';
+import { purgeOrganization } from '../admin/purge-org.js';
 import { createOrgWithTemplates, ensureDefaultMembership } from './provision.js';
 
 const MAX_OWNED_ORGS = 5;
@@ -479,13 +480,28 @@ export async function organizationRoutes(app: FastifyInstance) {
       return reply.code(404).send({ message: MSG.notFound });
     }
     if (target.role.isOwner) {
-      return reply.code(409).send({ message: 'Chu so huu khong the roi hoac bi xoa khoi to chuc' });
+      // Chủ sở hữu chỉ tự rời được khi tổ chức còn một chủ sở hữu khác; nếu không phải chuyển quyền trước
+      const otherOwners = isSelf
+        ? await prisma.membership.count({ where: { orgId, userId: { not: userId }, role: { isOwner: true } } })
+        : 0;
+      if (!isSelf || otherOwners === 0) {
+        return reply.code(409).send({
+          message: isSelf
+            ? 'Bạn là chủ sở hữu duy nhất. Hãy chuyển quyền chủ sở hữu cho người khác trước khi rời.'
+            : 'Không thể xóa chủ sở hữu khỏi tổ chức',
+        });
+      }
     }
     if (!isSelf && !covers(access, target.role.permissions)) {
       return reply.code(403).send({ message: MSG.noRight });
     }
 
-    await prisma.membership.delete({ where: { orgId_userId: { orgId, userId } } });
+    // Gỡ liên kết hồ sơ nhân viên với tài khoản (hồ sơ vẫn giữ lại cho bộ phận nhân sự xử lý);
+    // nếu không, hệ thống sẽ tự đưa người dùng quay lại tổ chức mặc định ở lần tải sau
+    await prisma.$transaction([
+      prisma.membership.delete({ where: { orgId_userId: { orgId, userId } } }),
+      prisma.employee.updateMany({ where: { orgId, userId }, data: { userId: null } }),
+    ]);
 
     await recordAudit(request, {
       action: isSelf ? 'ORG_MEMBER_LEFT' : 'ORG_MEMBER_REMOVED',
@@ -496,4 +512,88 @@ export async function organizationRoutes(app: FastifyInstance) {
 
     return reply.code(204).send();
   });
+
+  // ===== Chủ sở hữu chuyển quyền cho người khác rồi rời tổ chức (một thao tác duy nhất) =====
+  app.post('/orgs/:orgId/leave-as-owner', auth, async (request, reply) => {
+    const params = orgParams.safeParse(request.params);
+    const body = z.object({ successorUserId: z.string().uuid() }).safeParse(request.body);
+    if (!params.success || !body.success) {
+      return reply.code(400).send({ message: 'Dữ liệu không hợp lệ' });
+    }
+    const { orgId } = params.data;
+    const me = request.user.sub;
+
+    const access = await requireOrgAccess(request, reply, orgId);
+    if (!access) return reply;
+    if (!access.isOwner) return reply.code(403).send({ message: MSG.noRight });
+    if (body.data.successorUserId === me) {
+      return reply.code(400).send({ message: 'Hãy chọn một người khác làm chủ sở hữu mới.' });
+    }
+
+    const successor = await prisma.membership.findUnique({
+      where: { orgId_userId: { orgId, userId: body.data.successorUserId } },
+      select: { user: { select: { email: true } } },
+    });
+    if (!successor) return reply.code(404).send({ message: 'Người được chọn không thuộc tổ chức.' });
+
+    const ownerRole = await prisma.orgRole.findFirst({ where: { orgId, isOwner: true }, select: { id: true } });
+    if (!ownerRole) return reply.code(500).send({ message: 'Tổ chức thiếu vai trò chủ sở hữu.' });
+
+    await prisma.$transaction([
+      prisma.membership.update({
+        where: { orgId_userId: { orgId, userId: body.data.successorUserId } },
+        data: { roleId: ownerRole.id },
+      }),
+      prisma.membership.delete({ where: { orgId_userId: { orgId, userId: me } } }),
+      prisma.employee.updateMany({ where: { orgId, userId: me }, data: { userId: null } }),
+    ]);
+
+    await recordAudit(request, {
+      action: 'ORG_OWNER_TRANSFERRED',
+      entityType: 'Organization',
+      entityId: orgId,
+      summary: `Chuyển quyền chủ sở hữu cho ${successor.user.email} và rời tổ chức`,
+    });
+    return reply.code(204).send();
+  });
+
+  // ===== Chủ sở hữu xóa vĩnh viễn tổ chức của mình (phải gõ lại đúng tên tổ chức) =====
+  app.delete(
+    '/orgs/:orgId',
+    { preHandler: authenticate, config: { rateLimit: { max: 5, timeWindow: '1 hour' } } },
+    async (request, reply) => {
+      const params = orgParams.safeParse(request.params);
+      const body = z.object({ confirmName: z.string().trim().min(1).max(100) }).safeParse(request.body);
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ message: 'Dữ liệu không hợp lệ' });
+      }
+      const { orgId } = params.data;
+
+      const access = await requireOrgAccess(request, reply, orgId);
+      if (!access) return reply;
+      if (!access.isOwner) return reply.code(403).send({ message: MSG.noRight });
+
+      const org = await prisma.organization.findUnique({
+        where: { id: orgId },
+        select: { name: true, isDefault: true },
+      });
+      if (!org) return reply.code(404).send({ message: MSG.notFound });
+      if (org.isDefault) {
+        return reply.code(409).send({ message: 'Không thể xóa tổ chức mặc định của hệ thống.' });
+      }
+      if (body.data.confirmName !== org.name) {
+        return reply.code(400).send({ message: 'Tên xác nhận không đúng.' });
+      }
+
+      await purgeOrganization(orgId, (m) => request.log.warn(m));
+      await recordAudit(request, {
+        action: 'ORG_DELETED',
+        orgId: null,
+        entityType: 'Organization',
+        entityId: orgId,
+        summary: `Chủ sở hữu xóa tổ chức "${org.name}"`,
+      });
+      return reply.code(204).send();
+    },
+  );
 }

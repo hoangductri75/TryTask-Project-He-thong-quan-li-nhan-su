@@ -78,3 +78,12 @@
   margin-top: 10px;
   font-size: 13px;
 }
+.board { align-items: start; }
+.board-col-title { margin: 0; }
+.board-col-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.board-col-name { flex: 1; text-align: left; }
+.board-chevron { transition: transform 0.15s ease; }
+.board-chevron--closed { transform: rotate(-90deg); }
+.board-col-list { max-height: 60vh; margin-top: 12px; overflow-y: auto; padding-right: 2px; }
+.board-card { margin-bottom: 8px; padding: 10px 12px; }
+.board-col { min-height: 0; }

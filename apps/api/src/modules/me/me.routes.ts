@@ -184,7 +184,7 @@ export async function meRoutes(app: FastifyInstance) {
     const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
     if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
     const row = await prisma.employee.findFirst({
-      where: { id: params.data.id, orgId: orgOf(request).orgId },
+      where: { OR: [{ id: params.data.id }, { userId: params.data.id }], orgId: orgOf(request).orgId },
       select: {
         id: true,
         employeeCode: true,
@@ -196,6 +196,7 @@ export async function meRoutes(app: FastifyInstance) {
         position: { select: { title: true } },
         manager: { select: { id: true, fullName: true } },
         nationalIdLast3: true,
+        userId: true,
         user: { select: { avatarPath: true, coverPath: true } },
       },
     });

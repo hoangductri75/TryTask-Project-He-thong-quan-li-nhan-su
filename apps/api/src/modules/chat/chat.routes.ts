@@ -1,7 +1,7 @@
 import '@fastify/multipart';
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import '@fastify/jwt';
@@ -59,6 +59,10 @@ const messageSelect = {
   fileType: true,
   fileSize: true,
   createdAt: true,
+  replyToId: true,
+  editedAt: true,
+  deletedAt: true,
+  pinnedAt: true,
 } as const;
 
 type MessageRow = {
@@ -70,16 +74,31 @@ type MessageRow = {
   fileType: string | null;
   fileSize: number | null;
   createdAt: Date;
+  replyToId: string | null;
+  editedAt: Date | null;
+  deletedAt: Date | null;
+  pinnedAt: Date | null;
 };
 
+const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
+
+type ReplyInfo = { id: string; senderName: string; body: string; fileName: string | null; deleted: boolean };
+type ReactionInfo = { emoji: string; count: number; mine: boolean };
+
 function toMessage(m: MessageRow) {
+  const deleted = m.deletedAt !== null;
   return {
     id: m.id,
     conversationId: m.conversationId,
     senderId: m.senderId,
-    body: m.body,
+    body: deleted ? '' : m.body,
     createdAt: m.createdAt.toISOString(),
-    file: m.fileType ? { name: m.fileName ?? 'tep', type: m.fileType, size: m.fileSize ?? 0 } : null,
+    file: !deleted && m.fileType ? { name: m.fileName ?? 'tep', type: m.fileType, size: m.fileSize ?? 0 } : null,
+    edited: m.editedAt !== null && !deleted,
+    deleted,
+    pinned: m.pinnedAt !== null && !deleted,
+    replyTo: null as ReplyInfo | null,
+    reactions: [] as ReactionInfo[],
   };
 }
 
@@ -107,6 +126,56 @@ async function profiles(orgId: string, userIds: string[]) {
       },
     ]),
   );
+}
+
+// Bổ sung tên người gửi, tin được trả lời và reaction (tính theo người xem) cho danh sách tin nhắn
+async function enrich(orgId: string, me: string, rows: MessageRow[]) {
+  const ids = rows.map((r) => r.id);
+  const replyIds = [...new Set(rows.map((r) => r.replyToId).filter((x): x is string => !!x))];
+  const [reacts, replies] = await Promise.all([
+    ids.length > 0
+      ? prisma.messageReaction.findMany({
+          where: { messageId: { in: ids } },
+          select: { messageId: true, userId: true, emoji: true },
+        })
+      : Promise.resolve([]),
+    replyIds.length > 0
+      ? prisma.chatMessage.findMany({
+          where: { id: { in: replyIds } },
+          select: { id: true, senderId: true, body: true, fileName: true, fileType: true, deletedAt: true },
+        })
+      : Promise.resolve([]),
+  ]);
+  const prof = await profiles(orgId, [...new Set([...rows.map((r) => r.senderId), ...replies.map((r) => r.senderId)])]);
+
+  const byMessage = new Map<string, Map<string, ReactionInfo>>();
+  for (const r of reacts) {
+    const per = byMessage.get(r.messageId) ?? new Map<string, ReactionInfo>();
+    const cur = per.get(r.emoji) ?? { emoji: r.emoji, count: 0, mine: false };
+    cur.count += 1;
+    if (r.userId === me) cur.mine = true;
+    per.set(r.emoji, cur);
+    byMessage.set(r.messageId, per);
+  }
+  const replyMap = new Map(
+    replies.map((r) => [
+      r.id,
+      {
+        id: r.id,
+        senderName: prof.get(r.senderId)?.name ?? 'Người dùng',
+        body: r.deletedAt ? '' : r.body.slice(0, 120),
+        fileName: r.deletedAt ? null : r.fileType ? (r.fileName ?? 'tệp') : null,
+        deleted: r.deletedAt !== null,
+      } satisfies ReplyInfo,
+    ]),
+  );
+
+  return rows.map((r) => ({
+    ...toMessage(r),
+    senderName: prof.get(r.senderId)?.name ?? 'Người dùng',
+    replyTo: r.replyToId ? (replyMap.get(r.replyToId) ?? null) : null,
+    reactions: r.deletedAt ? [] : [...(byMessage.get(r.id)?.values() ?? [])],
+  }));
 }
 
 // Được tạo nhóm: chủ sở hữu, người có quyền quản lý nhóm/duyệt, hoặc người có cấp dưới (trưởng phòng)
@@ -144,7 +213,7 @@ async function myConversation(request: FastifyRequest, id: string) {
   });
 }
 
-async function storeFile(buffer: Buffer, originalName: string) {
+export async function storeFile(buffer: Buffer, originalName: string, dir: string = CHAT_DIR) {
   const media = sniffMime(buffer);
   let mime: string | null = null;
   let ext: string | null = null;
@@ -160,8 +229,8 @@ async function storeFile(buffer: Buffer, originalName: string) {
   }
   if (!mime || !ext) return null;
   const stored = `${randomUUID()}.${ext}`;
-  await mkdir(CHAT_DIR, { recursive: true });
-  await writeFile(path.join(CHAT_DIR, stored), buffer);
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, stored), buffer);
   const cleanName = originalName.replace(/[^\p{L}\p{N} ._-]/gu, '_').slice(0, 120) || `tep.${ext}`;
   return { mime, stored, size: buffer.length, name: cleanName };
 }
@@ -209,7 +278,18 @@ async function deliver(request: FastifyRequest, conversationId: string, row: Mes
   const orgId = orgOf(request).orgId;
   const members = await membersOf(conversationId);
   await prisma.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: row.createdAt } });
-  pushTo(members, 'message', { orgId, message: toMessage(row) });
+  const [dto] = await enrich(orgId, request.user.sub, [row]);
+  pushTo(members, 'message', { orgId, message: { ...dto, reactions: [] } });
+  return dto;
+}
+
+// Báo cho mọi thành viên: tin nhắn này đã thay đổi (sửa, thu hồi, reaction, ghim) để họ tải lại tin đó
+async function notifyUpdate(request: FastifyRequest, conversationId: string, messageId: string) {
+  pushTo(await membersOf(conversationId), 'message_update', {
+    orgId: orgOf(request).orgId,
+    conversationId,
+    messageId,
+  });
 }
 
 export async function chatRoutes(app: FastifyInstance) {
@@ -388,11 +468,8 @@ export async function chatRoutes(app: FastifyInstance) {
       take: 50,
       select: messageSelect,
     });
-    const prof = await profiles(orgOf(request).orgId, [...new Set(rows.map((r) => r.senderId))]);
-    return {
-      messages: rows.reverse().map((r) => ({ ...toMessage(r), senderName: prof.get(r.senderId)?.name ?? 'Người dùng' })),
-      hasMore: rows.length === 50,
-    };
+    const hasMore = rows.length === 50;
+    return { messages: await enrich(orgOf(request).orgId, request.user.sub, rows.reverse()), hasMore };
   });
 
   app.post(
@@ -400,16 +477,30 @@ export async function chatRoutes(app: FastifyInstance) {
     { ...auth, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
     async (request, reply) => {
       const params = idParams.safeParse(request.params);
-      const body = z.object({ body: z.string().trim().min(1).max(4000) }).safeParse(request.body);
+      const body = z
+        .object({ body: z.string().trim().min(1).max(4000), replyToId: z.string().uuid().optional() })
+        .safeParse(request.body);
       if (!params.success || !body.success) return reply.code(400).send({ message: 'Du lieu khong hop le' });
       const conv = await myConversation(request, params.data.id);
       if (!conv) return reply.code(404).send({ message: 'Khong tim thay cuoc tro chuyen' });
+      if (body.data.replyToId) {
+        const target = await prisma.chatMessage.findFirst({
+          where: { id: body.data.replyToId, conversationId: conv.id },
+          select: { id: true },
+        });
+        if (!target) return reply.code(400).send({ message: 'Tin nhan duoc tra loi khong ton tai' });
+      }
       const row = await prisma.chatMessage.create({
-        data: { conversationId: conv.id, senderId: request.user.sub, body: body.data.body },
+        data: {
+          conversationId: conv.id,
+          senderId: request.user.sub,
+          body: body.data.body,
+          replyToId: body.data.replyToId ?? null,
+        },
         select: messageSelect,
       });
-      await deliver(request, conv.id, row);
-      return reply.code(201).send({ message: toMessage(row) });
+      const dto = await deliver(request, conv.id, row);
+      return reply.code(201).send({ message: dto });
     },
   );
 
@@ -457,8 +548,8 @@ export async function chatRoutes(app: FastifyInstance) {
         },
         select: messageSelect,
       });
-      await deliver(request, conv.id, row);
-      return reply.code(201).send({ message: toMessage(row) });
+      const dto = await deliver(request, conv.id, row);
+      return reply.code(201).send({ message: dto });
     },
   );
 
@@ -499,6 +590,210 @@ export async function chatRoutes(app: FastifyInstance) {
       where: { conversationId: conv.id, userId: request.user.sub },
       data: { lastReadAt: new Date() },
     });
+    return reply.code(204).send();
+  });
+
+  // ===== Một tin nhắn (để các máy khác tải lại sau khi sửa, thu hồi, reaction, ghim) =====
+  async function myMessage(request: FastifyRequest, id: string) {
+    return prisma.chatMessage.findFirst({
+      where: {
+        id,
+        conversation: { orgId: orgOf(request).orgId, members: { some: { userId: request.user.sub } } },
+      },
+      select: { ...messageSelect, filePath: true, conversation: { select: { type: true, createdById: true } } },
+    });
+  }
+
+  app.get('/chat/messages/:id', auth, async (request, reply) => {
+    const params = idParams.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
+    const row = await myMessage(request, params.data.id);
+    if (!row) return reply.code(404).send({ message: 'Khong tim thay tin nhan' });
+    const [dto] = await enrich(orgOf(request).orgId, request.user.sub, [row]);
+    return { message: dto };
+  });
+
+  // Sửa nội dung tin nhắn của chính mình
+  app.patch('/chat/messages/:id', { ...auth, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (request, reply) => {
+    const params = idParams.safeParse(request.params);
+    const body = z.object({ body: z.string().trim().min(1).max(4000) }).safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ message: 'Du lieu khong hop le' });
+    const row = await myMessage(request, params.data.id);
+    if (!row) return reply.code(404).send({ message: 'Khong tim thay tin nhan' });
+    if (row.senderId !== request.user.sub) return reply.code(403).send({ message: 'Chi sua duoc tin nhan cua minh' });
+    if (row.deletedAt) return reply.code(409).send({ message: 'Tin nhan da bi thu hoi' });
+    await prisma.chatMessage.update({ where: { id: row.id }, data: { body: body.data.body, editedAt: new Date() } });
+    await notifyUpdate(request, row.conversationId, row.id);
+    const fresh = await myMessage(request, row.id);
+    const [dto] = await enrich(orgOf(request).orgId, request.user.sub, [fresh!]);
+    return { message: dto };
+  });
+
+  // Thu hồi tin nhắn: người gửi, hoặc người tạo nhóm / chủ sở hữu trong nhóm
+  app.delete('/chat/messages/:id', auth, async (request, reply) => {
+    const params = idParams.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
+    const row = await myMessage(request, params.data.id);
+    if (!row) return reply.code(404).send({ message: 'Khong tim thay tin nhan' });
+    const me = request.user.sub;
+    const moderator =
+      row.conversation.type === 'GROUP' && (row.conversation.createdById === me || orgOf(request).isOwner);
+    if (row.senderId !== me && !moderator) return reply.code(403).send({ message: 'Khong co quyen thu hoi tin nhan nay' });
+    if (!row.deletedAt) {
+      await prisma.chatMessage.update({
+        where: { id: row.id },
+        data: { deletedAt: new Date(), body: '', pinnedAt: null, pinnedById: null, fileName: null, fileType: null, fileSize: null, filePath: null },
+      });
+      if (row.filePath) await rm(path.join(CHAT_DIR, path.basename(row.filePath)), { force: true }).catch(() => undefined);
+      await prisma.messageReaction.deleteMany({ where: { messageId: row.id } });
+    }
+    await notifyUpdate(request, row.conversationId, row.id);
+    return reply.code(204).send();
+  });
+
+  // Thả / bỏ reaction (bấm lần nữa để bỏ)
+  app.post('/chat/messages/:id/reactions', auth, async (request, reply) => {
+    const params = idParams.safeParse(request.params);
+    const body = z.object({ emoji: z.enum(EMOJIS) }).safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ message: 'Du lieu khong hop le' });
+    const row = await myMessage(request, params.data.id);
+    if (!row || row.deletedAt) return reply.code(404).send({ message: 'Khong tim thay tin nhan' });
+    const where = { messageId_userId_emoji: { messageId: row.id, userId: request.user.sub, emoji: body.data.emoji } };
+    const had = await prisma.messageReaction.findUnique({ where });
+    if (had) await prisma.messageReaction.delete({ where });
+    else await prisma.messageReaction.create({ data: { messageId: row.id, userId: request.user.sub, emoji: body.data.emoji } });
+    await notifyUpdate(request, row.conversationId, row.id);
+    return reply.code(204).send();
+  });
+
+  // Ghim / bỏ ghim tin nhắn (mọi thành viên của cuộc trò chuyện)
+  app.post('/chat/messages/:id/pin', auth, async (request, reply) => {
+    const params = idParams.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
+    const row = await myMessage(request, params.data.id);
+    if (!row || row.deletedAt) return reply.code(404).send({ message: 'Khong tim thay tin nhan' });
+    const pinned = row.pinnedAt === null;
+    await prisma.chatMessage.update({
+      where: { id: row.id },
+      data: { pinnedAt: pinned ? new Date() : null, pinnedById: pinned ? request.user.sub : null },
+    });
+    await notifyUpdate(request, row.conversationId, row.id);
+    return reply.code(204).send();
+  });
+
+  // Tin nhắn đã ghim của một cuộc trò chuyện
+  app.get('/chat/conversations/:id/pins', auth, async (request, reply) => {
+    const params = idParams.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
+    const conv = await myConversation(request, params.data.id);
+    if (!conv) return reply.code(404).send({ message: 'Khong tim thay cuoc tro chuyen' });
+    const rows = await prisma.chatMessage.findMany({
+      where: { conversationId: conv.id, pinnedAt: { not: null }, deletedAt: null },
+      orderBy: { pinnedAt: 'desc' },
+      take: 50,
+      select: messageSelect,
+    });
+    return { messages: await enrich(orgOf(request).orgId, request.user.sub, rows) };
+  });
+
+  // Ảnh, video, tệp đã gửi trong một cuộc trò chuyện
+  app.get('/chat/conversations/:id/files', auth, async (request, reply) => {
+    const params = idParams.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
+    const conv = await myConversation(request, params.data.id);
+    if (!conv) return reply.code(404).send({ message: 'Khong tim thay cuoc tro chuyen' });
+    const rows = await prisma.chatMessage.findMany({
+      where: { conversationId: conv.id, fileType: { not: null }, deletedAt: null },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      select: messageSelect,
+    });
+    return { messages: await enrich(orgOf(request).orgId, request.user.sub, rows) };
+  });
+
+  // Tìm tin nhắn: trong một cuộc trò chuyện (conversationId) hoặc trong tất cả cuộc trò chuyện của mình
+  app.get('/chat/search', { ...auth, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (request) => {
+    const q = z
+      .object({ q: z.string().trim().min(2).max(100), conversationId: z.string().uuid().optional() })
+      .parse(request.query);
+    const orgId = orgOf(request).orgId;
+    const rows = await prisma.chatMessage.findMany({
+      where: {
+        deletedAt: null,
+        body: { contains: q.q, mode: 'insensitive' },
+        conversation: {
+          orgId,
+          members: { some: { userId: request.user.sub } },
+          ...(q.conversationId ? { id: q.conversationId } : {}),
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      select: messageSelect,
+    });
+    const messages = await enrich(orgId, request.user.sub, rows);
+    const convIds = [...new Set(rows.map((r) => r.conversationId))];
+    const names = new Map<string, string>();
+    for (const id of convIds) names.set(id, (await conversationDto(request, id)).name);
+    return { results: messages.map((m) => ({ ...m, conversationName: names.get(m.conversationId) ?? '' })) };
+  });
+
+  // ===== Quản lý nhóm: đổi tên, bớt thành viên, rời nhóm =====
+  async function groupManager(request: FastifyRequest, id: string) {
+    const conv = await myConversation(request, id);
+    if (!conv || conv.type !== 'GROUP') return { conv: null, canManage: false };
+    return { conv, canManage: conv.createdById === request.user.sub || orgOf(request).isOwner };
+  }
+
+  app.patch('/chat/conversations/:id', auth, async (request, reply) => {
+    const params = idParams.safeParse(request.params);
+    const body = z.object({ name: z.string().trim().min(1).max(80) }).safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ message: 'Du lieu khong hop le' });
+    const { conv, canManage } = await groupManager(request, params.data.id);
+    if (!conv) return reply.code(404).send({ message: 'Khong tim thay nhom' });
+    if (!canManage) return reply.code(403).send({ message: 'Chi nguoi tao nhom moi doi duoc ten' });
+    await prisma.conversation.update({ where: { id: conv.id }, data: { name: body.data.name } });
+    pushTo(await membersOf(conv.id), 'conversation', { orgId: orgOf(request).orgId, id: conv.id });
+    return { conversation: await conversationDto(request, conv.id) };
+  });
+
+  app.delete('/chat/conversations/:id/members/:userId', auth, async (request, reply) => {
+    const params = z.object({ id: z.string().uuid(), userId: z.string().uuid() }).safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
+    const { conv, canManage } = await groupManager(request, params.data.id);
+    if (!conv) return reply.code(404).send({ message: 'Khong tim thay nhom' });
+    if (!canManage) return reply.code(403).send({ message: 'Chi nguoi tao nhom moi xoa duoc thanh vien' });
+    if (params.data.userId === conv.createdById) {
+      return reply.code(409).send({ message: 'Khong the xoa nguoi tao nhom' });
+    }
+    await prisma.conversationMember.deleteMany({ where: { conversationId: conv.id, userId: params.data.userId } });
+    const orgId = orgOf(request).orgId;
+    pushTo([...(await membersOf(conv.id)), params.data.userId], 'conversation', { orgId, id: conv.id });
+    return { conversation: await conversationDto(request, conv.id) };
+  });
+
+  app.post('/chat/conversations/:id/leave', auth, async (request, reply) => {
+    const params = idParams.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
+    const { conv } = await groupManager(request, params.data.id);
+    if (!conv) return reply.code(404).send({ message: 'Khong tim thay nhom' });
+    const me = request.user.sub;
+    await prisma.conversationMember.deleteMany({ where: { conversationId: conv.id, userId: me } });
+    const rest = await prisma.conversationMember.findMany({
+      where: { conversationId: conv.id },
+      orderBy: { createdAt: 'asc' },
+      select: { userId: true },
+    });
+    const orgId = orgOf(request).orgId;
+    if (rest.length === 0) {
+      await prisma.conversation.delete({ where: { id: conv.id } });
+    } else {
+      // Người tạo nhóm rời đi thì quyền quản lý nhóm chuyển cho thành viên lâu nhất còn lại
+      if (conv.createdById === me) {
+        await prisma.conversation.update({ where: { id: conv.id }, data: { createdById: rest[0].userId } });
+      }
+      pushTo(rest.map((r) => r.userId), 'conversation', { orgId, id: conv.id });
+    }
     return reply.code(204).send();
   });
 

@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { Bot, LogOut, Menu, Shield } from 'lucide-react';
+import { LogOut, Menu, Shield } from 'lucide-react';
 import { useAuth } from '../../auth/useAuth';
 import { useOrg } from '../../org/useOrg';
+import { getMyEmployee } from '../../api/employees';
+import Avatar from '../Avatar';
 import NotificationBell from './NotificationBell';
 import OrgSwitcher from './OrgSwitcher';
 
@@ -12,7 +15,32 @@ type Props = {
 export default function Header({ onMenuClick }: Props) {
   const { user, signOut } = useAuth();
   const { current } = useOrg();
-  const initial = user?.email.charAt(0).toUpperCase() ?? '?';
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [name, setName] = useState('');
+
+  // Ảnh đại diện lấy từ hồ sơ nhân viên của tổ chức đang chọn; cập nhật ngay khi đổi ảnh ở trang Hồ sơ
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      if (!current) {
+        setAvatarUrl(null);
+        return;
+      }
+      getMyEmployee()
+        .then((e) => {
+          if (cancelled) return;
+          setAvatarUrl(e?.avatarUrl ?? null);
+          setName(e?.fullName ?? '');
+        })
+        .catch(() => setAvatarUrl(null));
+    };
+    load();
+    window.addEventListener('trytask:profile-changed', load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('trytask:profile-changed', load);
+    };
+  }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <header className="header">
@@ -32,21 +60,10 @@ export default function Header({ onMenuClick }: Props) {
         </Link>
       )}
 
-      <button
-        className="icon-btn"
-        aria-label="Trợ lý TryTask"
-        title="Trợ lý TryTask"
-        onClick={() => window.dispatchEvent(new Event('trytask:toggle-assistant'))}
-      >
-        <Bot size={20} />
-      </button>
-
       <NotificationBell />
 
       <div className="header-user">
-        <span className="avatar" aria-hidden="true">
-          {initial}
-        </span>
+        <Avatar name={name || user?.email || '?'} url={avatarUrl} size={36} />
         <div className="header-user-info">
           <span className="header-email">{user?.email}</span>
           <span className="badge">{current?.roleName ?? ''}</span>

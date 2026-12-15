@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { Task, TaskStatus } from '../api/tasks';
 import { formatDate } from '../utils/format';
 import { isOverdue, priorityLabels, taskStatusLabels } from '../utils/taskLabels';
@@ -16,11 +17,19 @@ const columns: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'];
 export default function TaskBoard({ tasks, disabled, onOpen, onMove }: Props) {
   // Cột đang được kéo thẻ ngang qua (để tô sáng)
   const [overColumn, setOverColumn] = useState<TaskStatus | null>(null);
+  // Mỗi cột là một ô bấm để mở hoặc thu gọn; cột Hoàn thành thường rất dài nên mặc định thu gọn
+  const [collapsed, setCollapsed] = useState<Record<TaskStatus, boolean>>({
+    TODO: false,
+    IN_PROGRESS: false,
+    REVIEW: false,
+    DONE: true,
+  });
 
   return (
     <div className="board">
       {columns.map((column) => {
         const items = tasks.filter((t) => t.status === column);
+        const isCollapsed = collapsed[column];
 
         return (
           <section
@@ -46,12 +55,22 @@ export default function TaskBoard({ tasks, disabled, onOpen, onMove }: Props) {
             }}
           >
             <h3 className="board-col-title">
-              {taskStatusLabels[column]}
-              <span className="board-count">{items.length}</span>
+              <button
+                type="button"
+                className="board-col-toggle"
+                aria-expanded={!isCollapsed}
+                onClick={() => setCollapsed((c) => ({ ...c, [column]: !c[column] }))}
+              >
+                <ChevronDown size={16} aria-hidden="true" className={isCollapsed ? 'board-chevron board-chevron--closed' : 'board-chevron'} />
+                <span className="board-col-name">{taskStatusLabels[column]}</span>
+                <span className="board-count">{items.length}</span>
+              </button>
             </h3>
 
-            {items.length === 0 && <div className="board-empty">Không có công việc</div>}
+            {!isCollapsed && items.length === 0 && <div className="board-empty">Không có công việc</div>}
 
+            {!isCollapsed && (
+            <div className="board-col-list">
             {items.map((t) => (
               <article
                 key={t.id}
@@ -79,24 +98,10 @@ export default function TaskBoard({ tasks, disabled, onOpen, onMove }: Props) {
 
                 <div className="cell-sub">{t.assignee ? t.assignee.fullName : 'Chưa giao'}</div>
 
-                {/* Ô chọn trạng thái: dành cho bàn phím và màn hình cảm ứng (không kéo thả được) */}
-                {t.permissions.canChangeStatus && (
-                  <select
-                    className="select board-select"
-                    aria-label={`Đổi trạng thái: ${t.title}`}
-                    value={t.status}
-                    onChange={(e) => onMove(t, e.target.value as TaskStatus)}
-                    disabled={disabled}
-                  >
-                    {columns.map((s) => (
-                      <option key={s} value={s}>
-                        {taskStatusLabels[s]}
-                      </option>
-                    ))}
-                  </select>
-                )}
               </article>
             ))}
+            </div>
+            )}
           </section>
         );
       })}

@@ -3,7 +3,6 @@ import AuthProvider from './auth/AuthProvider';
 import OrgProvider from './org/OrgProvider';
 import RequireAuth from './components/RequireAuth';
 import RequirePermission from './components/RequirePermission';
-import AssistantWidget from './components/AssistantWidget';
 import AppLayout from './components/layout/AppLayout';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
@@ -33,7 +32,8 @@ import AdminLayout from './components/AdminLayout';
 import BillingPage from './pages/BillingPage';
 import SupportPage from './pages/SupportPage';
 import RequirePlatformAdmin from './components/RequirePlatformAdmin';
-import ChatWidget from './components/chat/ChatWidget';
+import ChatApp from './components/chat/ChatApp';
+import ChatPage from './pages/ChatPage';
 import { useAuth } from './auth/useAuth';
 
 function GlobalWidgets() {
@@ -42,12 +42,9 @@ function GlobalWidgets() {
   // Khu quản trị ứng dụng không có trợ lý; ở giao diện người dùng thì chủ ứng dụng vẫn dùng bình thường
   if (!user || pathname.startsWith('/admin')) return null;
   // Bong bóng chat nội bộ ở góc dưới phải; trợ lý mở từ biểu tượng trên thanh đầu trang
-  return (
-    <>
-      <AssistantWidget />
-      <ChatWidget />
-    </>
-  );
+  // Trang Tin nhắn đã có khung chat đầy đủ nên không hiện thêm bong bóng
+  if (pathname.startsWith('/chat')) return null;
+  return <ChatApp variant="panel" />;
 }
 
 function App() {
@@ -84,6 +81,7 @@ function App() {
               <Route path="/attendance" element={<AttendancePage />} />
               <Route path="/leave" element={<LeavePage />} />
               <Route path="/tasks" element={<TasksPage />} />
+              <Route path="/chat" element={<ChatPage />} />
 
               {/* Các trang quản lý: phân quyền theo vai trò trong tổ chức đang chọn */}
               <Route element={<RequirePermission anyOf={['employees.view_all', 'employees.manage']} />}>

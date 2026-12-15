@@ -8,7 +8,7 @@ export type DashboardStats = {
   checkedInToday: number;
   pendingApprovals: number;
   departmentCount: number | null; // chỉ có khi xem toàn công ty
-  byDepartment: { name: string; count: number }[];
+  byDepartment: { id: string; name: string; count: number }[];
 };
 
 export function getDashboardStats(signal?: AbortSignal) {

@@ -61,8 +61,7 @@ export async function createOrgWithTemplates(input: {
 }
 
 // Đưa người dùng vào tổ chức mặc định nếu đủ điều kiện:
-// có hồ sơ nhân viên, hoặc là tài khoản do quản trị tạo (không phải tự đăng ký).
-// Tài khoản tự đăng ký chưa có hồ sơ thì chưa thuộc tổ chức nào.
+// chỉ khi tài khoản còn gắn với một hồ sơ nhân viên của tổ chức đó.
 export async function ensureDefaultMembership(userId: string): Promise<void> {
   const org = await prisma.organization.findFirst({
     where: { isDefault: true },
@@ -81,7 +80,9 @@ export async function ensureDefaultMembership(userId: string): Promise<void> {
     select: { role: true, selfRegistered: true, employees: { where: { orgId: org.id }, select: { id: true }, take: 1 } },
   });
   if (!user) return;
-  if (user.selfRegistered && user.employees.length === 0) return;
+  // Chỉ tự đưa vào khi tài khoản còn gắn với một hồ sơ nhân viên của tổ chức này;
+  // người đã rời tổ chức (hồ sơ đã gỡ liên kết) thì không bị kéo lại
+  if (user.employees.length === 0) return;
 
   const role = await prisma.orgRole.findUnique({
     where: { orgId_name: { orgId: org.id, name: templateNameForLegacyRole(user.role) } },

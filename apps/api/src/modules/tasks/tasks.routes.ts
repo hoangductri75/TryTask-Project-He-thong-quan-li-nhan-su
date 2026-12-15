@@ -1,4 +1,8 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import '@fastify/multipart';
+import { createReadStream } from 'node:fs';
+import { rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import '@fastify/jwt';
 import { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -8,6 +12,8 @@ import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
 import { authenticate } from '../../middlewares/auth.js';
 import { orgOf, requireOrg } from '../orgs/access.js';
+import { UPLOAD_ROOT } from '../billing/support-files.js';
+import { storeFile } from '../chat/chat.routes.js';
 
 // ===== Các câu thông báo lỗi (giao diện sẽ đổi sang tiếng Việt có dấu) =====
 const MSG = {
@@ -21,6 +27,12 @@ const MSG = {
   assigneeInactive: 'Nguoi duoc giao khong o trang thai lam viec',
   cannotAssign: 'Ban khong duoc giao viec cho nguoi nay',
   pastDue: 'Han chot khong the o trong qua khu',
+  approverNotFound: 'Nguoi phe duyet khong ton tai',
+  approverInvalid: 'Ban khong chon duoc nguoi nay lam nguoi phe duyet',
+  approverSelf: 'Khong the tu phe duyet cong viec cua chinh minh',
+  noDecide: 'Ban khong phai nguoi phe duyet hoac cong viec khong cho duyet',
+  waitingApproval: 'Cong viec dang cho phe duyet, chua the thuc hien',
+  rejectedApproval: 'Cong viec da bi tu choi phe duyet',
 } as const;
 
 const STATUS_TEXT = {
@@ -29,6 +41,10 @@ const STATUS_TEXT = {
   REVIEW: 'Chờ duyệt',
   DONE: 'Hoàn thành',
 } as const;
+
+const TASK_DIR = path.join(UPLOAD_ROOT, 'tasks');
+const MAX_ATTACHMENTS = 10;
+const fileParams = z.object({ fileId: z.string().uuid() });
 
 const idParams = z.object({ id: z.string().uuid() });
 
@@ -49,15 +65,20 @@ const taskBody = z.object({
   priority: priorityEnum.optional(),
   dueDate: dateString.nullable().optional(),
   assigneeId: z.string().uuid().nullable().optional(),
+  approverId: z.string().uuid().nullable().optional(),
 });
 
 const createSchema = taskBody;
 const updateSchema = taskBody.partial();
 const statusSchema = z.object({ status: statusEnum });
+const decisionSchema = z.object({
+  decision: z.enum(['APPROVED', 'REJECTED']),
+  note: z.string().trim().max(500).optional(),
+});
 const commentSchema = z.object({ content: z.string().trim().min(1).max(1000) });
 
 const listQuery = z.object({
-  view: z.enum(['MINE', 'TEAM', 'ALL']).default('MINE'),
+  view: z.enum(['MINE', 'TEAM', 'ALL', 'APPROVAL']).default('MINE'),
   status: statusEnum.optional(),
 });
 
@@ -71,6 +92,10 @@ const taskSelect = {
   dueDate: true,
   completedAt: true,
   createdAt: true,
+  approvalStatus: true,
+  approvalNote: true,
+  approvalAt: true,
+  approver: { select: { id: true, fullName: true, employeeCode: true, userId: true } },
   creatorUserId: true,
   creator: { select: { email: true, employees: { select: { fullName: true }, take: 1 } } },
   assignee: {
@@ -117,10 +142,12 @@ function flags(t: TaskRow, ctx: Ctx) {
   const manages =
     ctx.isManager && ctx.employeeId !== null && t.assignee?.managerId === ctx.employeeId;
   const privileged = isPrivileged(ctx);
+  const isApprover = ctx.employeeId !== null && t.approver?.id === ctx.employeeId;
 
   const canEdit = isCreator || manages || privileged;
   return {
-    canView: isCreator || isAssignee || manages || privileged,
+    canView: isCreator || isAssignee || manages || privileged || isApprover,
+    canDecide: isApprover && t.approvalStatus === 'PENDING',
     canEdit,
     canChangeStatus: canEdit || isAssignee,
     canDelete: isCreator || privileged,
@@ -142,7 +169,11 @@ function serialize(t: TaskRow, ctx: Ctx) {
     assignee: t.assignee
       ? { id: t.assignee.id, fullName: t.assignee.fullName, employeeCode: t.assignee.employeeCode }
       : null,
-    permissions: { canEdit: f.canEdit, canChangeStatus: f.canChangeStatus, canDelete: f.canDelete },
+    approver: t.approver ? { id: t.approver.id, fullName: t.approver.fullName, employeeCode: t.approver.employeeCode } : null,
+    approvalStatus: t.approvalStatus,
+    approvalNote: t.approvalNote,
+    approvalAt: t.approvalAt ? t.approvalAt.toISOString() : null,
+    permissions: { canEdit: f.canEdit, canChangeStatus: f.canChangeStatus, canDelete: f.canDelete, canDecide: f.canDecide },
   };
 }
 
@@ -161,6 +192,43 @@ async function checkAssignable(ctx: Ctx, assigneeId: string): Promise<string | n
     return null; // quản lý giao cho cấp dưới trực tiếp
   }
   return MSG.cannotAssign;
+}
+
+// Kiểm tra người được chọn làm người phê duyệt
+async function checkApprover(ctx: Ctx, approverId: string): Promise<string | null> {
+  if (ctx.employeeId === approverId) return MSG.approverSelf;
+  const target = await prisma.employee.findFirst({
+    where: { id: approverId, orgId: ctx.orgId, status: 'ACTIVE' },
+    select: { id: true },
+  });
+  if (!target) return MSG.approverNotFound;
+  const allowed = await approverCandidates(ctx);
+  return allowed.some((e) => e.id === approverId) ? null : MSG.approverInvalid;
+}
+
+// Người có thể chọn làm người phê duyệt: cấp trên trực tiếp và các cấp trên nữa (HR, quản trị chọn được mọi người)
+async function approverCandidates(ctx: Ctx) {
+  const select = { id: true, fullName: true, employeeCode: true, managerId: true } as const;
+  if (isPrivileged(ctx)) {
+    const rows = await prisma.employee.findMany({
+      where: { orgId: ctx.orgId, status: 'ACTIVE', ...(ctx.employeeId ? { id: { not: ctx.employeeId } } : {}) },
+      orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+      take: 300,
+      select,
+    });
+    return rows;
+  }
+  const chain: { id: string; fullName: string; employeeCode: string; managerId: string | null }[] = [];
+  let next: string | null = ctx.employeeId
+    ? ((await prisma.employee.findUnique({ where: { id: ctx.employeeId }, select: { managerId: true } }))?.managerId ?? null)
+    : null;
+  for (let i = 0; i < 6 && next; i += 1) {
+    const e = await prisma.employee.findFirst({ where: { id: next, orgId: ctx.orgId, status: 'ACTIVE' }, select });
+    if (!e || chain.some((c) => c.id === e.id)) break;
+    chain.push(e);
+    next = e.managerId;
+  }
+  return chain;
 }
 
 // Tạo thông báo cho các tài khoản (bỏ chính người vừa thao tác). Lỗi ở đây không làm hỏng thao tác chính.
@@ -216,6 +284,13 @@ export async function taskRoutes(app: FastifyInstance) {
     return { assignees: rows };
   });
 
+  // ===== Danh sách người có thể chọn làm người phê duyệt =====
+  app.get('/tasks/approvers', auth, async (request) => {
+    const ctx = await getCtx(request);
+    const rows = await approverCandidates(ctx);
+    return { approvers: rows.map((e) => ({ id: e.id, fullName: e.fullName, employeeCode: e.employeeCode })) };
+  });
+
   // ===== Danh sách công việc: MINE (của tôi), TEAM (nhóm của tôi), ALL (HR, ADMIN) =====
   app.get('/tasks', auth, async (request, reply) => {
     const parsed = listQuery.safeParse(request.query);
@@ -234,6 +309,9 @@ export async function taskRoutes(app: FastifyInstance) {
         return reply.code(403).send({ message: MSG.noView });
       }
       base = { assignee: { managerId: ctx.employeeId } };
+    } else if (view === 'APPROVAL') {
+      if (ctx.employeeId === null) return reply.code(403).send({ message: MSG.noView });
+      base = { approverId: ctx.employeeId };
     } else {
       base = {
         OR: [
@@ -274,8 +352,22 @@ export async function taskRoutes(app: FastifyInstance) {
       select: commentSelect,
     });
 
+    const attachments = await prisma.taskAttachment.findMany({
+      where: { taskId: task.id },
+      orderBy: { createdAt: 'asc' },
+      take: 50,
+    });
+
     return {
       task: serialize(task, ctx),
+      attachments: attachments.map((a) => ({
+        id: a.id,
+        name: a.fileName,
+        type: a.fileType,
+        size: a.fileSize,
+        createdAt: a.createdAt.toISOString(),
+        canDelete: a.uploaderUserId === ctx.userId || flags(task, ctx).canEdit,
+      })),
       comments: comments.map((c) => ({
         id: c.id,
         content: c.content,
@@ -291,7 +383,7 @@ export async function taskRoutes(app: FastifyInstance) {
     if (!parsed.success) {
       return reply.code(400).send(formatIssues(parsed.error));
     }
-    const { title, description, priority, dueDate, assigneeId } = parsed.data;
+    const { title, description, priority, dueDate, assigneeId, approverId } = parsed.data;
     const ctx = await getCtx(request);
 
     // Nhân viên và quản lý cần có hồ sơ; HR và ADMIN có thể chưa có
@@ -308,8 +400,15 @@ export async function taskRoutes(app: FastifyInstance) {
       }
     }
 
+    if (approverId) {
+      const error = await checkApprover(ctx, approverId);
+      if (error) return reply.code(error === MSG.approverNotFound ? 400 : 403).send({ message: error });
+    }
+
     const created = await prisma.task.create({
       data: {
+        approverId: approverId ?? null,
+        approvalStatus: approverId ? 'PENDING' : 'NONE',
         title,
         description: description && description.length > 0 ? description : null,
         priority: priority ?? 'MEDIUM',
@@ -322,6 +421,9 @@ export async function taskRoutes(app: FastifyInstance) {
     });
 
     await notify(request, [created.assignee?.userId], `Bạn được giao công việc "${title}"`, created.id);
+    if (created.approver) {
+      await notify(request, [created.approver.userId], `Bạn có công việc cần phê duyệt: "${title}"`, created.id);
+    }
     await recordAudit(request, {
       action: 'TASK_CREATED',
       entityType: 'Task',
@@ -372,7 +474,21 @@ export async function taskRoutes(app: FastifyInstance) {
       }
     }
 
+    const approverChanged = d.approverId !== undefined && d.approverId !== (existing.approver?.id ?? null);
+    if (approverChanged && d.approverId) {
+      const error = await checkApprover(ctx, d.approverId);
+      if (error) return reply.code(error === MSG.approverNotFound ? 400 : 403).send({ message: error });
+    }
+
     const data: Prisma.TaskUncheckedUpdateInput = {
+      ...(approverChanged
+        ? {
+            approverId: d.approverId ?? null,
+            approvalStatus: d.approverId ? 'PENDING' : 'NONE',
+            approvalNote: null,
+            approvalAt: null,
+          }
+        : {}),
       title: d.title,
       description: d.description === undefined ? undefined : d.description && d.description.length > 0 ? d.description : null,
       priority: d.priority,
@@ -393,6 +509,9 @@ export async function taskRoutes(app: FastifyInstance) {
         `Bạn được giao công việc "${updated.title}"`,
         updated.id,
       );
+    }
+    if (approverChanged && updated.approver) {
+      await notify(request, [updated.approver.userId], `Bạn có công việc cần phê duyệt: "${updated.title}"`, updated.id);
     }
     await recordAudit(request, {
       action: 'TASK_UPDATED',
@@ -428,6 +547,13 @@ export async function taskRoutes(app: FastifyInstance) {
     if (status === existing.status) {
       return { task: serialize(existing, ctx) }; // không đổi gì
     }
+    // Công việc cần phê duyệt thì chỉ được làm sau khi người phê duyệt đồng ý
+    if (existing.approvalStatus === 'PENDING' && status !== 'TODO') {
+      return reply.code(409).send({ message: MSG.waitingApproval });
+    }
+    if (existing.approvalStatus === 'REJECTED' && status !== 'TODO') {
+      return reply.code(409).send({ message: MSG.rejectedApproval });
+    }
 
     const updated = await prisma.task.update({
       where: { id: existing.id },
@@ -451,6 +577,46 @@ export async function taskRoutes(app: FastifyInstance) {
     return { task: serialize(updated, ctx) };
   });
 
+  // ===== Người phê duyệt đồng ý hoặc từ chối =====
+  app.post('/tasks/:id/approval', auth, async (request, reply) => {
+    const params = idParams.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
+    const parsed = decisionSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send(formatIssues(parsed.error));
+    const ctx = await getCtx(request);
+
+    const existing = await loadTask(params.data.id, ctx.orgId);
+    if (!existing || !flags(existing, ctx).canView) return reply.code(404).send({ message: MSG.notFound });
+    if (!flags(existing, ctx).canDecide) return reply.code(403).send({ message: MSG.noDecide });
+
+    const { decision, note } = parsed.data;
+    const updated = await prisma.task.update({
+      where: { id: existing.id },
+      data: {
+        approvalStatus: decision,
+        approvalNote: note && note.length > 0 ? note : null,
+        approvalAt: new Date(),
+      },
+      select: taskSelect,
+    });
+
+    const verb = decision === 'APPROVED' ? 'đã đồng ý' : 'đã từ chối';
+    await notify(
+      request,
+      [existing.creatorUserId, existing.assignee?.userId],
+      `Công việc "${existing.title}" ${verb} phê duyệt`,
+      existing.id,
+    );
+    await recordAudit(request, {
+      action: decision === 'APPROVED' ? 'TASK_APPROVED' : 'TASK_REJECTED',
+      entityType: 'Task',
+      entityId: existing.id,
+      summary: `Công việc "${existing.title}" ${verb} phê duyệt`,
+    });
+
+    return { task: serialize(updated, ctx) };
+  });
+
   // ===== Xóa công việc =====
   app.delete('/tasks/:id', auth, async (request, reply) => {
     const params = idParams.safeParse(request.params);
@@ -467,7 +633,9 @@ export async function taskRoutes(app: FastifyInstance) {
     if (!f.canView) return reply.code(404).send({ message: MSG.notFound });
     if (!f.canDelete) return reply.code(403).send({ message: MSG.noDelete });
 
-    await prisma.task.delete({ where: { id: existing.id } }); // bình luận bị xóa theo (onDelete: Cascade)
+    const files = await prisma.taskAttachment.findMany({ where: { taskId: existing.id }, select: { filePath: true } });
+    await prisma.task.delete({ where: { id: existing.id } }); // bình luận và tệp đính kèm bị xóa theo (onDelete: Cascade)
+    for (const f of files) await rm(path.join(TASK_DIR, path.basename(f.filePath)), { force: true }).catch(() => undefined);
 
     await recordAudit(request, {
       action: 'TASK_DELETED',
@@ -476,6 +644,101 @@ export async function taskRoutes(app: FastifyInstance) {
       summary: `Xóa công việc "${existing.title}"`,
     });
 
+    return reply.code(204).send();
+  });
+
+  // ===== Tệp đính kèm (PDF, Word, Excel, PowerPoint, ảnh) =====
+  app.post(
+    '/tasks/:id/files',
+    { ...auth, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = idParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
+      const ctx = await getCtx(request);
+      const existing = await loadTask(params.data.id, ctx.orgId);
+      if (!existing || !flags(existing, ctx).canView) return reply.code(404).send({ message: MSG.notFound });
+      if ((await prisma.taskAttachment.count({ where: { taskId: existing.id } })) >= MAX_ATTACHMENTS) {
+        return reply.code(409).send({ message: 'Moi cong viec dinh kem toi da 10 tep' });
+      }
+
+      let data;
+      try {
+        data = await request.file();
+      } catch {
+        return reply.code(400).send({ message: 'Du lieu tai len khong hop le' });
+      }
+      if (!data) return reply.code(400).send({ message: 'Thieu tep dinh kem' });
+      let buffer: Buffer;
+      try {
+        buffer = await data.toBuffer();
+      } catch {
+        return reply.code(413).send({ message: 'Tep qua lon (toi da 25MB)' });
+      }
+      if (data.file.truncated) return reply.code(413).send({ message: 'Tep qua lon (toi da 25MB)' });
+
+      const saved = await storeFile(buffer, data.filename, TASK_DIR);
+      if (!saved) {
+        return reply.code(400).send({ message: 'Chi gui duoc anh, video, PDF hoac tai lieu Word, Excel, PowerPoint' });
+      }
+      const row = await prisma.taskAttachment.create({
+        data: {
+          taskId: existing.id,
+          uploaderUserId: ctx.userId,
+          fileName: saved.name,
+          fileType: saved.mime,
+          fileSize: saved.size,
+          filePath: saved.stored,
+        },
+      });
+      await notify(
+        request,
+        [existing.approver?.userId, existing.assignee?.userId, existing.creatorUserId],
+        `Có tài liệu mới ở công việc "${existing.title}"`,
+        existing.id,
+      );
+      return reply.code(201).send({
+        attachment: { id: row.id, name: row.fileName, type: row.fileType, size: row.fileSize, createdAt: row.createdAt.toISOString(), canDelete: true },
+      });
+    },
+  );
+
+  async function loadAttachment(request: FastifyRequest, fileId: string) {
+    const ctx = await getCtx(request);
+    const a = await prisma.taskAttachment.findFirst({ where: { id: fileId, task: { orgId: ctx.orgId } } });
+    if (!a) return null;
+    const task = await loadTask(a.taskId, ctx.orgId);
+    if (!task || !flags(task, ctx).canView) return null;
+    return { a, ctx, canEdit: flags(task, ctx).canEdit };
+  }
+
+  app.get('/tasks/files/:fileId', auth, async (request, reply) => {
+    const params = fileParams.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
+    const found = await loadAttachment(request, params.data.fileId);
+    if (!found) return reply.code(404).send({ message: 'Khong tim thay tep' });
+    const full = path.join(TASK_DIR, path.basename(found.a.filePath));
+    try {
+      await stat(full);
+    } catch {
+      return reply.code(404).send({ message: 'Khong tim thay tep' });
+    }
+    const inline = found.a.fileType.startsWith('image/') || found.a.fileType === 'application/pdf';
+    reply.header('Content-Type', found.a.fileType);
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(found.a.fileName)}`);
+    return reply.send(createReadStream(full));
+  });
+
+  app.delete('/tasks/files/:fileId', auth, async (request, reply) => {
+    const params = fileParams.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
+    const found = await loadAttachment(request, params.data.fileId);
+    if (!found) return reply.code(404).send({ message: 'Khong tim thay tep' });
+    if (found.a.uploaderUserId !== found.ctx.userId && !found.canEdit) {
+      return reply.code(403).send({ message: 'Ban khong co quyen xoa tep nay' });
+    }
+    await prisma.taskAttachment.delete({ where: { id: found.a.id } });
+    await rm(path.join(TASK_DIR, path.basename(found.a.filePath)), { force: true }).catch(() => undefined);
     return reply.code(204).send();
   });
 

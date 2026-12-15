@@ -46,7 +46,7 @@
 .input:focus,
 .select:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(51, 112, 255, 0.15);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15);
 }
 
 /* ===== Bảng ===== */
@@ -182,3 +182,7 @@
   text-align: left;
 }
 .link-btn:hover { color: var(--color-primary); text-decoration: underline; }
+
+.org-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-outline--danger { color: #b91c1c; border-color: #fecaca; }
+.btn-outline--danger:hover { color: #fff; background: #dc2626; border-color: #dc2626; }

@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router';
 import { useEffect, useState } from 'react';
 import PersonModal from '../components/PersonModal';
 import { ApiError, isAbortError } from '../api/http';
@@ -91,7 +92,13 @@ function NodeView({
 export default function OrgChartPage() {
   const [reload, setReload] = useState(0);
   const [mode, setMode] = useState<Mode>('default');
-  const [viewId, setViewId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Liên kết chia sẻ hồ sơ: /org-chart?person=<id> mở sẵn hồ sơ người đó
+  const [viewId, setViewIdState] = useState<string | null>(searchParams.get('person'));
+  const setViewId = (id: string | null) => {
+    setViewIdState(id);
+    if (id === null && searchParams.has('person')) setSearchParams({}, { replace: true });
+  };
   const [result, setResult] = useState<Loaded | null>(null);
 
   const key = String(reload);

@@ -2,6 +2,11 @@ import { ApiError, apiFetch, apiRaw } from './http';
 
 export type ChatFile = { name: string; type: string; size: number };
 
+export type ReplyInfo = { id: string; senderName: string; body: string; fileName: string | null; deleted: boolean };
+export type Reaction = { emoji: string; count: number; mine: boolean };
+
+export const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
+
 export type ChatMessage = {
   id: string;
   conversationId: string;
@@ -10,7 +15,14 @@ export type ChatMessage = {
   body: string;
   createdAt: string;
   file: ChatFile | null;
+  edited: boolean;
+  deleted: boolean;
+  pinned: boolean;
+  replyTo: ReplyInfo | null;
+  reactions: Reaction[];
 };
+
+export type SearchResult = ChatMessage & { conversationName: string };
 
 export type Conversation = {
   id: string;
@@ -60,16 +72,86 @@ export async function createGroup(name: string, userIds: string[]) {
   return data.conversation;
 }
 
-export async function listMessages(id: string, signal?: AbortSignal) {
-  return apiFetch<{ messages: ChatMessage[]; hasMore: boolean }>(`/chat/conversations/${id}/messages`, { signal });
+export async function listMessages(id: string, signal?: AbortSignal, before?: string) {
+  const qs = before ? `?before=${encodeURIComponent(before)}` : '';
+  return apiFetch<{ messages: ChatMessage[]; hasMore: boolean }>(`/chat/conversations/${id}/messages${qs}`, { signal });
 }
 
-export async function sendText(id: string, body: string) {
+export async function sendText(id: string, body: string, replyToId?: string) {
   const data = await apiFetch<{ message: ChatMessage }>(`/chat/conversations/${id}/messages`, {
     method: 'POST',
+    body: JSON.stringify({ body, replyToId }),
+  });
+  return data.message;
+}
+
+export async function getMessage(id: string) {
+  const data = await apiFetch<{ message: ChatMessage }>(`/chat/messages/${id}`);
+  return data.message;
+}
+
+export async function editMessage(id: string, body: string) {
+  const data = await apiFetch<{ message: ChatMessage }>(`/chat/messages/${id}`, {
+    method: 'PATCH',
     body: JSON.stringify({ body }),
   });
   return data.message;
+}
+
+export function recallMessage(id: string) {
+  return apiFetch<void>(`/chat/messages/${id}`, { method: 'DELETE' });
+}
+
+export function toggleReaction(id: string, emoji: string) {
+  return apiFetch<void>(`/chat/messages/${id}/reactions`, { method: 'POST', body: JSON.stringify({ emoji }) });
+}
+
+export function togglePin(id: string) {
+  return apiFetch<void>(`/chat/messages/${id}/pin`, { method: 'POST' });
+}
+
+export async function listPins(conversationId: string) {
+  const data = await apiFetch<{ messages: ChatMessage[] }>(`/chat/conversations/${conversationId}/pins`);
+  return data.messages;
+}
+
+export async function listSharedFiles(conversationId: string) {
+  const data = await apiFetch<{ messages: ChatMessage[] }>(`/chat/conversations/${conversationId}/files`);
+  return data.messages;
+}
+
+export async function searchMessages(q: string, conversationId?: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ q });
+  if (conversationId) params.set('conversationId', conversationId);
+  const data = await apiFetch<{ results: SearchResult[] }>(`/chat/search?${params.toString()}`, { signal });
+  return data.results;
+}
+
+export async function renameGroup(id: string, name: string) {
+  const data = await apiFetch<{ conversation: Conversation }>(`/chat/conversations/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  });
+  return data.conversation;
+}
+
+export async function addGroupMembers(id: string, userIds: string[]) {
+  const data = await apiFetch<{ conversation: Conversation }>(`/chat/conversations/${id}/members`, {
+    method: 'POST',
+    body: JSON.stringify({ userIds }),
+  });
+  return data.conversation;
+}
+
+export async function removeGroupMember(id: string, userId: string) {
+  const data = await apiFetch<{ conversation: Conversation }>(`/chat/conversations/${id}/members/${userId}`, {
+    method: 'DELETE',
+  });
+  return data.conversation;
+}
+
+export function leaveGroup(id: string) {
+  return apiFetch<void>(`/chat/conversations/${id}/leave`, { method: 'POST' });
 }
 
 export async function sendFile(id: string, file: File, body = '') {
@@ -109,6 +191,7 @@ export type CallEvent = {
 export type StreamHandlers = {
   onMessage: (e: { orgId: string; message: ChatMessage }) => void;
   onConversation: (e: { orgId: string; id: string }) => void;
+  onMessageUpdate: (e: { orgId: string; conversationId: string; messageId: string }) => void;
   onCall: (e: CallEvent) => void;
 };
 
@@ -122,6 +205,7 @@ export function connectStream(handlers: StreamHandlers): () => void {
       const data = JSON.parse(raw);
       if (event === 'message') handlers.onMessage(data);
       else if (event === 'conversation') handlers.onConversation(data);
+      else if (event === 'message_update') handlers.onMessageUpdate(data);
       else if (event === 'call') handlers.onCall(data);
     } catch {
       // Bỏ qua gói tin hỏng

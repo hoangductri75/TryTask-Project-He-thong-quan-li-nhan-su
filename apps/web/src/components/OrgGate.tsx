@@ -3,8 +3,7 @@ import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { apiFetch } from '../api/http';
 import { useOrg } from '../org/useOrg';
-import CreateOrgModal from './CreateOrgModal';
-import JoinPanel from './JoinPanel';
+import NoOrgPanel from './NoOrgPanel';
 import { getMyJoin } from '../api/join';
 
 type StatusItem = {
@@ -24,12 +23,21 @@ type Info = {
   daysLeft: number | null;
 };
 
+// Tiêu đề từng trang, hiện phía trên lời gợi ý khi người dùng chưa thuộc tổ chức nào
+const PAGE_TITLES: Record<string, { title: string; sub: string }> = {
+  '/me': { title: 'Hồ sơ của tôi', sub: 'Thông tin nhân sự gắn với tài khoản của bạn' },
+  '/payslips': { title: 'Lương của tôi', sub: 'Thu nhập tháng này và lịch sử các tháng trước' },
+  '/attendance': { title: 'Chấm công', sub: 'Vào ca, ra ca và theo dõi lịch sử chấm công của bạn' },
+  '/leave': { title: 'Nghỉ phép', sub: 'Số ngày phép của bạn và các yêu cầu nghỉ' },
+  '/tasks': { title: 'Công việc', sub: 'Giao việc, theo dõi tiến độ và trao đổi' },
+  '/org-chart': { title: 'Sơ đồ tổ chức', sub: 'Cấu trúc quản lý trực tiếp của công ty' },
+};
+
 // Các trang vẫn vào được khi tổ chức bị khóa/hết hạn (để gia hạn, liên hệ)
 const ALLOWED_WHEN_BLOCKED = ['/billing', '/support'];
 
 export default function OrgGate({ children }: { children: ReactNode }) {
-  const { current, orgs, loading, selectOrg, reload } = useOrg();
-  const [creating, setCreating] = useState(false);
+  const { current, orgs, loading } = useOrg();
   const [inviteCount, setInviteCount] = useState(0);
   const { pathname } = useLocation();
   const orgId = current?.id ?? null;
@@ -73,35 +81,20 @@ export default function OrgGate({ children }: { children: ReactNode }) {
   // Trang xin tham gia (mở từ mã QR) dùng được cả khi chưa có tổ chức
   if (pathname === '/join') return <>{children}</>;
 
-  // Chưa thuộc tổ chức nào: báo rõ, gợi ý tham gia tổ chức có sẵn hoặc tự tạo tổ chức mới
+  // Chưa thuộc tổ chức nào: gợi ý tham gia hoặc tạo tổ chức. Trang Tổng quan tự hiển thị gợi ý này dưới lời chào.
   if (!loading && orgs.length === 0) {
+    if (pathname === '/dashboard') return <>{children}</>;
+    const head = PAGE_TITLES[pathname];
     return (
-      <div className="no-org">
-        <div className="no-org-head">
-          <h2>Tài khoản của bạn chưa thuộc tổ chức nào</h2>
-          <p>Hãy tham gia tổ chức của công ty bạn, hoặc tự tạo tổ chức mới của riêng mình.</p>
-        </div>
-        <div className="no-org-grid">
-          <JoinPanel />
-          <section className="no-org-create">
-            <h3>Hoặc tạo tổ chức mới</h3>
-            <p>Bạn sẽ là chủ sở hữu, có thể thêm phòng ban, nhân viên và duyệt người xin tham gia.</p>
-            <button className="btn-primary btn-primary--inline" onClick={() => setCreating(true)}>
-              Tạo tổ chức mới
-            </button>
-          </section>
-        </div>
-        {creating && (
-          <CreateOrgModal
-            onClose={() => setCreating(false)}
-            onCreated={(id) => {
-              setCreating(false);
-              selectOrg(id);
-              reload();
-            }}
-          />
+      <>
+        {head && (
+          <div className="page-header">
+            <h1>{head.title}</h1>
+            <p>{head.sub}</p>
+          </div>
         )}
-      </div>
+        <NoOrgPanel />
+      </>
     );
   }
 

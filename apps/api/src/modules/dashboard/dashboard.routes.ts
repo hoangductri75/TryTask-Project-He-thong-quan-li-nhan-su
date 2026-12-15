@@ -61,18 +61,19 @@ export async function dashboardRoutes(app: FastifyInstance) {
 
       // Thống kê theo phòng ban: chỉ cho HR và ADMIN
       let departmentCount: number | null = null;
-      let byDepartment: { name: string; count: number }[] = [];
+      let byDepartment: { id: string; name: string; count: number }[] = [];
       if (!isManager) {
         const rows = await prisma.department.findMany({
           where: { orgId: access.orgId },
           select: {
+            id: true,
             name: true,
             _count: { select: { employees: { where: { status: 'ACTIVE' } } } },
           },
         });
         departmentCount = rows.length;
         byDepartment = rows
-          .map((r) => ({ name: r.name, count: r._count.employees }))
+          .map((r) => ({ id: r.id, name: r.name, count: r._count.employees }))
           .filter((r) => r.count > 0)
           .sort((a, b) => b.count - a.count)
           .slice(0, 10);

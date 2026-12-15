@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Pencil, Plus, Search, Trash2, Wallet } from 'lucide-react';
 import { ApiError, isAbortError } from '../api/http';
 import { deleteEmployee, listEmployees } from '../api/employees';
@@ -26,9 +27,14 @@ type ModalState = { employee: Employee | null } | null;
 export default function EmployeesPage() {
   // ===== Điều kiện lọc =====
   const [search, setSearch] = useState('');
-  const [departmentId, setDepartmentId] = useState('');
+  // Có thể mở sẵn bộ lọc từ Tổng quan: /employees?status=ACTIVE&department=<id>
+  const [searchParams] = useSearchParams();
+  const [departmentId, setDepartmentId] = useState(searchParams.get('department') ?? '');
   const [positionId, setPositionId] = useState('');
-  const [status, setStatus] = useState<EmployeeStatus | ''>('');
+  const [status, setStatus] = useState<EmployeeStatus | ''>(() => {
+    const v = searchParams.get('status');
+    return v && v in statusLabels ? (v as EmployeeStatus) : '';
+  });
   const [page, setPage] = useState(1);
   const [reloadCount, setReloadCount] = useState(0); // tăng lên để tải lại danh sách
 

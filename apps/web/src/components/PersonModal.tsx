@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { Copy, MessageSquare, Share2, X } from 'lucide-react';
 import { isAbortError } from '../api/http';
 import { fileUrl, getPerson } from '../api/profile';
 import type { Person } from '../api/profile';
+import { useAuth } from '../auth/useAuth';
 import { statusLabels } from '../utils/format';
 import Avatar from './Avatar';
 import NationalIdField from './NationalIdField';
@@ -15,6 +17,9 @@ export default function PersonModal({ personId, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [person, setPerson] = useState<Person | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { user } = useAuth();
+  const [sharing, setSharing] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -32,6 +37,48 @@ export default function PersonModal({ personId, onClose }: Props) {
   }, [personId]);
 
   const cover = fileUrl(person?.coverUrl);
+  const link = `${window.location.origin}/org-chart?person=${person?.id ?? personId}`;
+  const canChat = !!person?.userId && person.userId !== user?.id;
+
+  const startChat = () => {
+    if (!person?.userId) return;
+    window.dispatchEvent(new CustomEvent('trytask:open-chat', { detail: { userId: person.userId } }));
+    dialogRef.current?.close();
+  };
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('Sao chép liên kết hồ sơ:', link);
+    }
+  };
+
+  // Tải mã QR về dạng ảnh PNG
+  const downloadQr = () => {
+    const svg = document.getElementById('person-qr-svg');
+    if (!svg || !person) return;
+    const xml = new XMLSerializer().serializeToString(svg);
+    const img = new Image();
+    img.onload = () => {
+      const size = 640;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(img, 0, 0, size, size);
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = `qr-ho-so-${person.employeeCode}.png`;
+      a.click();
+    };
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
+  };
 
   return (
     <dialog
@@ -60,6 +107,35 @@ export default function PersonModal({ personId, onClose }: Props) {
               <p className="person-sub">
                 {[person.position?.title, person.department?.name].filter(Boolean).join(' · ') || person.employeeCode}
               </p>
+              <div className="person-actions">
+                {canChat && (
+                  <button type="button" className="btn-primary btn-primary--inline" onClick={startChat}>
+                    <MessageSquare size={16} aria-hidden="true" /> Nhắn tin
+                  </button>
+                )}
+                <button type="button" className="btn-outline person-share-btn" onClick={() => setSharing((v) => !v)} aria-expanded={sharing}>
+                  <Share2 size={16} aria-hidden="true" /> Chia sẻ hồ sơ
+                </button>
+              </div>
+
+              {sharing && (
+                <div className="person-share">
+                  <QRCodeSVG id="person-qr-svg" value={link} size={160} marginSize={2} />
+                  <div className="person-share-link">
+                    <input className="input" readOnly value={link} aria-label="Liên kết hồ sơ" onFocus={(e) => e.currentTarget.select()} />
+                    <div className="person-share-actions">
+                      <button type="button" className="btn-outline" onClick={() => void copyLink()}>
+                        <Copy size={14} aria-hidden="true" /> {copied ? 'Đã sao chép' : 'Sao chép liên kết'}
+                      </button>
+                      <button type="button" className="btn-outline" onClick={downloadQr}>
+                        Tải mã QR
+                      </button>
+                    </div>
+                    <small className="field-hint">Chỉ người đã đăng nhập và thuộc tổ chức này mới mở được.</small>
+                  </div>
+                </div>
+              )}
+
               <dl className="person-list">
                 <div><dt>Email</dt><dd><a href={`mailto:${person.email}`}>{person.email}</a></dd></div>
                 <div><dt>Điện thoại</dt><dd>{person.phone ? <a href={`tel:${person.phone}`}>{person.phone}</a> : '—'}</dd></div>

@@ -93,3 +93,14 @@ export function changeMemberRole(orgId: string, userId: string, roleId: string) 
 export function removeMember(orgId: string, userId: string) {
   return apiFetch<void>(`/orgs/${orgId}/members/${userId}`, { method: 'DELETE' });
 }
+
+export function leaveAsOwner(orgId: string, successorUserId: string) {
+  return apiFetch<void>(`/orgs/${orgId}/leave-as-owner`, {
+    method: 'POST',
+    body: JSON.stringify({ successorUserId }),
+  });
+}
+
+export function deleteMyOrg(orgId: string, confirmName: string) {
+  return apiFetch<void>(`/orgs/${orgId}`, { method: 'DELETE', body: JSON.stringify({ confirmName }) });
+}

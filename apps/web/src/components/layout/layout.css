@@ -76,6 +76,8 @@
 }
 
 .sidebar-brand {
+  flex-shrink: 0; /* không bị co lại khi menu dài, giữ thẳng hàng với header */
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 10px;

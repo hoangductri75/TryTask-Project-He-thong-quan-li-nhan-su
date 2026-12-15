@@ -80,8 +80,9 @@ export default function Sidebar({ open, onClose }: Props) {
               {personal.length > 0 && <div className="nav-section">Cá nhân</div>}
               {personal.map(renderItem)}
               <div className="nav-section">Quản lý</div>
-              {manage.map(renderItem)}
+              {manage.filter((i) => i.to !== '/audit').map(renderItem)}
               {shared.map(renderItem)}
+              {manage.filter((i) => i.to === '/audit').map(renderItem)}
             </>
           )}
         </nav>

@@ -9,7 +9,7 @@ import TaskBoard from '../components/TaskBoard';
 import TaskDetailModal from '../components/TaskDetailModal';
 import TaskFormModal from '../components/TaskFormModal';
 import { formatDate } from '../utils/format';
-import { isOverdue, priorityLabels, taskErrorText, taskStatusLabels } from '../utils/taskLabels';
+import { approvalLabels, isOverdue, priorityLabels, taskErrorText, taskStatusLabels } from '../utils/taskLabels';
 import './EmployeesPage.css';
 import './TasksPage.css';
 
@@ -72,9 +72,10 @@ export default function TasksPage() {
         );
   const errorMessage = !loading ? (result?.error ?? null) : null;
 
-  const views: { value: TaskView; label: string }[] = [{ value: 'MINE', label: 'Của tôi' }];
+  const views: { value: TaskView; label: string }[] = [{ value: 'MINE', label: 'Việc của tôi' }];
   if (perms.includes('tasks.view_team')) views.push({ value: 'TEAM', label: 'Nhóm của tôi' });
   if (perms.includes('tasks.view_all')) views.push({ value: 'ALL', label: 'Tất cả' });
+  views.push({ value: 'APPROVAL', label: 'Chờ tôi phê duyệt' });
 
   const openDetail = (id: string) => setSearchParams({ open: id });
   const closeDetail = () => setSearchParams({}, { replace: true });
@@ -127,23 +128,18 @@ export default function TasksPage() {
         </div>
       )}
 
-      <div className="tabs" role="tablist">
-        <button
-          role="tab"
-          aria-selected={mode === 'list'}
-          className={`tab ${mode === 'list' ? 'tab--active' : ''}`}
-          onClick={() => setMode('list')}
-        >
-          Danh sách
-        </button>
-        <button
-          role="tab"
-          aria-selected={mode === 'board'}
-          className={`tab ${mode === 'board' ? 'tab--active' : ''}`}
-          onClick={() => setMode('board')}
-        >
-          Bảng
-        </button>
+      <div className="tabs" role="tablist" aria-label="Phạm vi công việc">
+        {views.map((v) => (
+          <button
+            key={v.value}
+            role="tab"
+            aria-selected={view === v.value}
+            className={`tab ${view === v.value ? 'tab--active' : ''}`}
+            onClick={() => setView(v.value)}
+          >
+            {v.label}
+          </button>
+        ))}
       </div>
 
       <div className="toolbar">
@@ -159,20 +155,14 @@ export default function TasksPage() {
           />
         </div>
 
-        {views.length > 1 && (
-          <select
-            className="select"
-            aria-label="Phạm vi xem"
-            value={view}
-            onChange={(e) => setView(e.target.value as TaskView)}
-          >
-            {views.map((v) => (
-              <option key={v.value} value={v.value}>
-                {v.label}
-              </option>
-            ))}
-          </select>
-        )}
+        <div className="view-toggle" role="group" aria-label="Kiểu hiển thị">
+          <button type="button" className={mode === 'list' ? 'is-active' : ''} aria-pressed={mode === 'list'} onClick={() => setMode('list')}>
+            Danh sách
+          </button>
+          <button type="button" className={mode === 'board' ? 'is-active' : ''} aria-pressed={mode === 'board'} onClick={() => setMode('board')}>
+            Bảng
+          </button>
+        </div>
 
         {mode === 'list' && (
           <select
@@ -240,7 +230,17 @@ export default function TasksPage() {
                     <button className="link-button" onClick={() => openDetail(t.id)}>
                       {t.title}
                     </button>
-                    <div className="cell-sub">Người tạo: {t.creator.name}</div>
+                    <div className="cell-sub">
+                      Người tạo: {t.creator.name}
+                      {t.approver && (
+                        <>
+                          {' · '}Phê duyệt: {t.approver.fullName}{' '}
+                          <span className={`task-badge approval--${t.approvalStatus.toLowerCase()}`}>
+                            {approvalLabels[t.approvalStatus]}
+                          </span>
+                        </>
+                      )}
+                    </div>
                   </td>
                   <td>{t.assignee ? t.assignee.fullName : '—'}</td>
                   <td className={isOverdue(t.dueDate, t.status) ? 'due-overdue' : undefined}>

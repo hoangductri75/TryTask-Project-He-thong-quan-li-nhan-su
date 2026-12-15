@@ -145,3 +145,21 @@
   width: auto;
   padding: 0 20px;
 }
+.approval--pending { background: #fff4d6; color: #8a5a00; }
+.approval--approved { background: #e0f5e6; color: #17703a; }
+.approval--rejected { background: #fde8e8; color: #b42318; }
+.approval-box { display: grid; gap: 8px; margin: 12px 0; padding: 12px; border: 1px solid #f0d78a; border-radius: 10px; background: #fffaf0; }
+.approval-box textarea { min-height: 60px; }
+.approval-actions { display: flex; gap: 8px; }
+
+.task-file-pick { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 7px 12px; border: 1px dashed #9db8f0; border-radius: 10px; background: #f4f7fd; color: var(--color-primary); font-size: 14px; cursor: pointer; }
+.task-file-pick:hover { background: #e8efff; }
+.task-file-list { display: grid; gap: 4px; margin: 8px 0; padding: 0; list-style: none; }
+.task-file-list li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; background: #f4f7fd; font-size: 14px; }
+.task-file-list li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-file-list small { margin-left: auto; color: var(--color-text-muted); }
+.task-file-list button:not(.link-button) { display: flex; border: 0; background: none; color: #d83931; cursor: pointer; }
+
+.view-toggle { display: inline-flex; padding: 3px; border: 1px solid var(--color-border); border-radius: 10px; background: #fff; }
+.view-toggle button { padding: 5px 14px; border: 0; border-radius: 8px; background: none; color: var(--color-text-muted); font: inherit; font-size: 14px; cursor: pointer; }
+.view-toggle .is-active { background: #e8efff; color: var(--color-primary); font-weight: 600; }

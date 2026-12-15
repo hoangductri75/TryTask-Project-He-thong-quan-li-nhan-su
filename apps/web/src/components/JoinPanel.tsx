@@ -197,7 +197,6 @@ export default function JoinPanel({ initialCode = '', onJoined }: Props) {
               value={code}
               maxLength={CODE_LEN + 4}
               onChange={(e) => setCode(normalize(e.target.value))}
-              placeholder="VD: K7M2P9XQ4T"
               autoComplete="off"
             />
           </label>
@@ -218,7 +217,6 @@ export default function JoinPanel({ initialCode = '', onJoined }: Props) {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               maxLength={300}
-              placeholder="VD: Em là nhân viên phòng kinh doanh"
             />
           </label>
           {error && (

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   Building2,
@@ -18,12 +19,35 @@ import { useOrg } from '../org/useOrg';
 import { getMyEmployee } from '../api/employees';
 import type { Employee } from '../api/employees';
 import Avatar from '../components/Avatar';
+import NoOrgPanel from '../components/NoOrgPanel';
 import './DashboardPage.css';
 
 type Loaded = { key: string; data: DashboardStats | null; error: string | null };
 
+// Ô số liệu: bấm vào để chuyển tới trang tương ứng (nếu người dùng có quyền vào trang đó)
+function StatCard({ to, icon, label, value }: { to: string | null; icon: ReactNode; label: string; value: number }) {
+  const body = (
+    <>
+      <span className="stat-icon">{icon}</span>
+      <div>
+        <div className="stat-label">{label}</div>
+        <div className="stat-value">{value}</div>
+      </div>
+    </>
+  );
+  return to ? (
+    <Link to={to} className="stat-card stat-card--link">
+      {body}
+    </Link>
+  ) : (
+    <div className="stat-card">{body}</div>
+  );
+}
+
 // ===== Dành cho Quản lý, HR, ADMIN: số liệu thống kê =====
 function StatsView() {
+  const { current } = useOrg();
+  const can = (...perms: string[]) => perms.some((p) => current?.permissions.includes(p));
   const [reload, setReload] = useState(0);
   const [result, setResult] = useState<Loaded | null>(null);
 
@@ -69,66 +93,47 @@ function StatsView() {
   return (
     <>
       <div className="stat-grid">
-        <div className="stat-card">
-          <span className="stat-icon">
-            <Users size={20} />
-          </span>
-          <div>
-            <div className="stat-label">{isTeam ? 'Nhân viên trong nhóm' : 'Tổng nhân viên'}</div>
-            <div className="stat-value">{data.totalEmployees}</div>
-          </div>
-        </div>
-
-        <div className="stat-card">
-          <span className="stat-icon">
-            <UserCheck size={20} />
-          </span>
-          <div>
-            <div className="stat-label">Đang làm việc</div>
-            <div className="stat-value">{data.activeEmployees}</div>
-          </div>
-        </div>
-
-        <div className="stat-card">
-          <span className="stat-icon">
-            <CalendarOff size={20} />
-          </span>
-          <div>
-            <div className="stat-label">Nghỉ phép hôm nay</div>
-            <div className="stat-value">{data.onLeaveToday}</div>
-          </div>
-        </div>
-
-        <div className="stat-card">
-          <span className="stat-icon">
-            <Clock size={20} />
-          </span>
-          <div>
-            <div className="stat-label">Đã chấm công hôm nay</div>
-            <div className="stat-value">{data.checkedInToday}</div>
-          </div>
-        </div>
-
-        <Link to="/approvals" className="stat-card stat-card--link">
-          <span className="stat-icon">
-            <ClipboardCheck size={20} />
-          </span>
-          <div>
-            <div className="stat-label">Chờ phê duyệt</div>
-            <div className="stat-value">{data.pendingApprovals}</div>
-          </div>
-        </Link>
-
+        <StatCard
+          to={can('employees.view_all', 'employees.manage') ? '/employees' : null}
+          icon={<Users size={20} />}
+          label={isTeam ? 'Nhân viên trong nhóm' : 'Tổng nhân viên'}
+          value={data.totalEmployees}
+        />
+        <StatCard
+          to={can('employees.view_all', 'employees.manage') ? '/employees?status=ACTIVE' : null}
+          icon={<UserCheck size={20} />}
+          label="Đang làm việc"
+          value={data.activeEmployees}
+        />
+        <StatCard
+          to={can('leave.approve_team', 'leave.approve_all') ? '/approvals' : null}
+          icon={<CalendarOff size={20} />}
+          label="Nghỉ phép hôm nay"
+          value={data.onLeaveToday}
+        />
+        <StatCard
+          to={
+            can('attendance.view_team', 'attendance.view_all', 'employees.view_all', 'employees.manage')
+              ? '/attendance/manage'
+              : null
+          }
+          icon={<Clock size={20} />}
+          label="Đã chấm công hôm nay"
+          value={data.checkedInToday}
+        />
+        <StatCard
+          to={can('leave.approve_team', 'leave.approve_all') ? '/approvals' : null}
+          icon={<ClipboardCheck size={20} />}
+          label="Chờ phê duyệt"
+          value={data.pendingApprovals}
+        />
         {data.departmentCount !== null && (
-          <div className="stat-card">
-            <span className="stat-icon">
-              <Building2 size={20} />
-            </span>
-            <div>
-              <div className="stat-label">Phòng ban</div>
-              <div className="stat-value">{data.departmentCount}</div>
-            </div>
-          </div>
+          <StatCard
+            to={can('departments.manage', 'employees.view_all', 'employees.manage') ? '/departments' : null}
+            icon={<Building2 size={20} />}
+            label="Phòng ban"
+            value={data.departmentCount}
+          />
         )}
       </div>
 
@@ -139,13 +144,17 @@ function StatsView() {
             <div className="field-hint">Chưa có dữ liệu.</div>
           ) : (
             data.byDepartment.map((d) => (
-              <div key={d.name} className="bar-row">
+              <Link
+                key={d.id}
+                to={can('employees.view_all', 'employees.manage') ? `/employees?department=${d.id}&status=ACTIVE` : '#'}
+                className="bar-row bar-row--link"
+              >
                 <span>{d.name}</span>
                 <div className="bar-track">
                   <div className="bar-fill" style={{ width: `${(d.count / maxCount) * 100}%` }} />
                 </div>
                 <span className="bar-count">{d.count}</span>
-              </div>
+              </Link>
             ))
           )}
         </div>
@@ -191,7 +200,8 @@ function QuickLinks() {
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const { current } = useOrg();
+  const { current, orgs, loading: orgLoading } = useOrg();
+  const noOrg = !orgLoading && orgs.length === 0;
   const [me, setMe] = useState<Employee | null>(null);
 useEffect(() => {
   if (!current) return;
@@ -209,18 +219,18 @@ useEffect(() => {
     <div>
             <div className="page-header">
         <h1>TỔNG QUAN</h1>
-        <p>Tổ chức: {current?.name ?? '—'}</p>
+        <p>Tổ chức: {current?.name ?? 'Chưa tham gia tổ chức nào'}</p>
       </div>
 
       <div className="dash-greeting">
         <Avatar name={me?.fullName ?? user?.email ?? '?'} url={me?.avatarUrl} size={64} />
         <div>
           <div className="dash-hello">Xin chào{me ? `, ${me.fullName}` : ''}!</div>
-          <div className="dash-role">{me?.position?.title ?? current?.roleName ?? '—'}</div>
+          <div className="dash-role">{me?.position?.title ?? current?.roleName ?? 'Chưa thuộc tổ chức'}</div>
         </div>
       </div>
 
-      {isStaff ? <StatsView /> : <QuickLinks />}
+      {noOrg ? <NoOrgPanel showHead={false} /> : isStaff ? <StatsView /> : <QuickLinks />}
     </div>
   );
 }

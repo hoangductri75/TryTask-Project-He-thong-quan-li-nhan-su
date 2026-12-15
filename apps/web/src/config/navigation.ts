@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   ListTodo,
   MessageCircle,
+  MessageSquare,
   Network,
   Receipt,
   ScrollText,
@@ -49,6 +50,7 @@ export const navItems: NavItem[] = [
   { label: 'Chấm công', to: '/attendance', icon: Clock, group: 'personal' },
   { label: 'Nghỉ phép', to: '/leave', icon: CalendarCheck, group: 'personal' },
   { label: 'Công việc', to: '/tasks', icon: ListTodo, group: 'personal' },
+  { label: 'Tin nhắn', to: '/chat', icon: MessageSquare, group: 'personal' },
 
   {
     label: 'Tổ chức',

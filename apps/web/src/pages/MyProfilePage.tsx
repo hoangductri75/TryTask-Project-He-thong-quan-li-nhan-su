@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Camera, Pencil } from 'lucide-react';
 import { ApiError } from '../api/http';
+import LeaveOrgControl from '../components/LeaveOrgControl';
 import { useOrg } from '../org/useOrg';
 import { getMyEmployee } from '../api/employees';
 import type { Employee, Gender } from '../api/employees';
@@ -126,6 +127,7 @@ export default function MyProfilePage() {
         error: null,
         employee: { ...employee, ...(kind === 'avatar' ? { avatarUrl: url } : { coverUrl: url }) },
       });
+      if (kind === 'avatar') window.dispatchEvent(new Event('trytask:profile-changed'));
       setNotice(kind === 'avatar' ? 'Đã đổi ảnh đại diện.' : 'Đã đổi ảnh bìa.');
     } catch (err) {
       setFormError(errorText(err));
@@ -292,6 +294,7 @@ export default function MyProfilePage() {
               </section>
             </div>
           )}
+          <LeaveOrgControl />
         </div>
       )}
     </div>

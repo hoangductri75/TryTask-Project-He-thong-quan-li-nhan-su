@@ -24,3 +24,11 @@
 .person-list div { display: flex; justify-content: space-between; gap: 12px; }
 .person-list dt { color: var(--color-text-muted); }
 .person-list dd { margin: 0; text-align: right; word-break: break-word; }
+
+.person-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.person-actions .btn-outline, .person-actions .btn-primary { display: inline-flex; align-items: center; gap: 6px; }
+.person-share { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-bottom: 12px; padding: 12px; border: 1px solid var(--color-border); border-radius: 12px; background: #f4f7fd; }
+.person-share svg { flex-shrink: 0; border-radius: 8px; background: #fff; }
+.person-share-link { display: grid; flex: 1; min-width: 180px; gap: 8px; }
+.person-share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.person-share-actions .btn-outline { display: inline-flex; align-items: center; gap: 4px; }

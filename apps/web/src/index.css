@@ -1,15 +1,15 @@
 :root {
   /* Bảng màu dùng chung: đổi ở đây là đổi toàn bộ ứng dụng */
-  --color-primary: #3370ff;
-  --color-primary-hover: #245bdb;
-  --color-text: #1f2329;
-  --color-text-muted: #646a73;
-  --color-border: #dee0e3;
-  --color-bg: #f5f6f7;
+  --color-primary: #1d4ed8;
+  --color-primary-hover: #1741b8;
+  --color-text: #14213d;
+  --color-text-muted: #5f7099;
+  --color-border: #dbe4f5;
+  --color-bg: #f4f7fd;
   --color-surface: #ffffff;
   --color-danger: #d83931;
   --color-danger-bg: #fef1f1;
-  --radius: 8px;
+  --radius: 10px;
 
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--color-text);
@@ -88,7 +88,7 @@ body {
 
 .field input:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(51, 112, 255, 0.15);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15);
 }
 
 /* ===== Nút bấm ===== */
@@ -176,3 +176,85 @@ body {
   margin: 0 auto 16px;
   background: url('/logo.png') center / contain no-repeat;
 }
+
+/* ===== Nút chính: gradient xanh nhẹ + vầng sáng phía sau ===== */
+:root {
+  --gradient-primary: linear-gradient(135deg, #3b7bff 0%, #1d4ed8 55%, #2f3fd0 100%);
+  --gradient-primary-hover: linear-gradient(135deg, #2f6df0 0%, #1741b8 55%, #2733b8 100%);
+  --glow-primary: 0 4px 14px rgba(37, 80, 220, 0.38);
+}
+:root .btn-primary,
+:root .confirm-btn:not([class*='danger']),
+:root .chat-fab,
+:root .chat-send,
+:root .chat-action {
+  background: var(--gradient-primary);
+  box-shadow: var(--glow-primary);
+  transition: box-shadow 0.2s ease, filter 0.2s ease, transform 0.1s ease;
+}
+:root .btn-primary:hover:not(:disabled),
+:root .confirm-btn:not([class*='danger']):hover,
+:root .chat-fab:hover,
+:root .chat-send:hover:not(:disabled),
+:root .chat-action:hover {
+  background: var(--gradient-primary-hover);
+  box-shadow: 0 6px 20px rgba(37, 80, 220, 0.5);
+}
+:root .btn-primary:disabled,
+:root .chat-send:disabled { box-shadow: none; }
+
+/* Thanh tiến độ: gradient nhẹ */
+:root .bar-fill { background: linear-gradient(90deg, #5b8def, #1d4ed8); }
+:root .bar-track { background: #e8eefb; }
+
+/* Ô chọn (select): bo mềm, mũi tên riêng, viền xanh khi focus */
+:root select.select,
+:root .field select,
+:root .board-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  border-radius: 10px;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%231d4ed8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  cursor: pointer;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+:root select.select:hover,
+:root .field select:hover,
+:root .board-select:hover { border-color: #9db8f0; box-shadow: 0 0 12px rgba(29, 78, 216, 0.15); }
+:root select.select:focus,
+:root .field select:focus,
+:root .board-select:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15); outline: none; }
+select option { padding: 8px; color: #14213d; background: #fff; }
+
+/* ===== Vầng sáng xanh khi rê chuột vào ô / dòng bấm được ===== */
+:root {
+  --glow-hover: 0 0 0 1px rgba(29, 78, 216, 0.28), 0 6px 20px rgba(29, 78, 216, 0.22);
+  --glow-soft: inset 0 0 0 1px rgba(29, 78, 216, 0.25), 0 0 14px rgba(29, 78, 216, 0.18);
+}
+:root .stat-card--link,
+:root .bar-row--link,
+:root .chat-item,
+:root .nav-item,
+:root .btn-outline,
+:root .chat-reaction,
+:root .chat-chips button,
+:root .tab {
+  transition: box-shadow 0.18s ease, background 0.18s ease, transform 0.12s ease;
+}
+:root .stat-card--link:hover { box-shadow: var(--glow-hover); transform: translateY(-1px); }
+:root .bar-row--link { padding: 6px 8px; margin-inline: -8px; border-radius: 10px; }
+:root .bar-row--link:hover { background: linear-gradient(90deg, #eef3fd, #f8faff); box-shadow: 0 2px 10px rgba(29, 78, 216, 0.12); }
+:root .nav-item:hover,
+:root .chat-item:hover,
+:root .btn-outline:hover:not(:disabled),
+:root .chat-reaction:hover,
+:root .chat-chips button:hover:not(:disabled),
+:root .tab:hover { box-shadow: var(--glow-soft); }
+:root .table tbody tr:hover,
+:root .my-pay-table tbody tr:hover,
+:root .admin-table tbody tr:hover { box-shadow: inset 3px 0 0 var(--color-primary), 0 0 14px rgba(29, 78, 216, 0.14); background: #eef3fd; }
+:root .btn-outline--danger:hover:not(:disabled) { box-shadow: 0 0 0 1px rgba(216, 57, 49, 0.3), 0 0 14px rgba(216, 57, 49, 0.2); }

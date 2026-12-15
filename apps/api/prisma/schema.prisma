@@ -64,6 +64,7 @@ model User {
   chatMembers    ConversationMember[]
   chatMessages   ChatMessage[]
   joinRequests   JoinRequest[]
+  messageReactions MessageReaction[]
 
   @@map("users")
 }
@@ -142,6 +143,7 @@ model Employee {
   attendanceRecords AttendanceRecord[]
   leaveRequests     LeaveRequest[]
   assignedTasks     Task[]             @relation("TaskAssignee")
+  approverTasks     Task[]             @relation("TaskApprover")
   salaryProfile     SalaryProfile?
   payslips          Payslip[]
 
@@ -258,6 +260,13 @@ model AuditLog {
 
 // ===== Công việc =====
 
+enum ApprovalStatus {
+  NONE
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum TaskStatus {
   TODO
   IN_PROGRESS
@@ -280,21 +289,44 @@ model Task {
   dueDate       DateTime?    @map("due_date") @db.Date
   creatorUserId String       @map("creator_user_id")
   assigneeId    String?      @map("assignee_id")
+  approverId     String?        @map("approver_id")
+  approvalStatus ApprovalStatus @default(NONE) @map("approval_status")
+  approvalNote   String?        @map("approval_note")
+  approvalAt     DateTime?      @map("approval_at")
   completedAt   DateTime?    @map("completed_at")
   createdAt     DateTime     @default(now()) @map("created_at")
   updatedAt     DateTime     @updatedAt @map("updated_at")
 
   creator  User          @relation("TaskCreator", fields: [creatorUserId], references: [id])
   assignee Employee?     @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  approver Employee?     @relation("TaskApprover", fields: [approverId], references: [id], onDelete: SetNull)
   comments TaskComment[]
+  attachments TaskAttachment[]
   orgId    String?       @map("org_id")
   org      Organization? @relation(fields: [orgId], references: [id])
 
   @@index([assigneeId, status])
+  @@index([approverId, approvalStatus])
   @@index([creatorUserId])
   @@index([dueDate])
   @@index([orgId])
   @@map("tasks")
+}
+
+model TaskAttachment {
+  id             String   @id @default(uuid())
+  taskId         String   @map("task_id")
+  uploaderUserId String   @map("uploader_user_id")
+  fileName       String   @map("file_name")
+  fileType       String   @map("file_type")
+  fileSize       Int      @map("file_size")
+  filePath       String   @map("file_path")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@map("task_attachments")
 }
 
 model TaskComment {
@@ -493,6 +525,9 @@ model Organization {
   name            String
   isDefault       Boolean          @default(false) @map("is_default")
   joinCode        String?          @unique @map("join_code")
+  auditPinHash        String?   @map("audit_pin_hash")
+  auditPinFails       Int       @default(0) @map("audit_pin_fails")
+  auditPinLockedUntil DateTime? @map("audit_pin_locked_until")
   createdAt       DateTime         @default(now()) @map("created_at")
 
   roles             OrgRole[]
@@ -658,12 +693,38 @@ model ChatMessage {
   fileSize       Int?     @map("file_size")
   filePath       String?  @map("file_path")
   createdAt      DateTime @default(now()) @map("created_at")
+  // Trả lời, sửa, thu hồi (xóa mềm: giữ dòng để hiện "Tin nhắn đã thu hồi"), ghim
+  replyToId      String?   @map("reply_to_id")
+  editedAt       DateTime? @map("edited_at")
+  deletedAt      DateTime? @map("deleted_at")
+  pinnedAt       DateTime? @map("pinned_at")
+  pinnedById     String?   @map("pinned_by_id")
 
-  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  conversation Conversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User            @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  replyTo      ChatMessage?    @relation("ChatReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      ChatMessage[]   @relation("ChatReply")
+  reactions    MessageReaction[]
 
   @@index([conversationId, createdAt])
+  @@index([conversationId, pinnedAt])
   @@map("chat_messages")
+}
+
+// Biểu tượng cảm xúc: mỗi người chọn mỗi loại một lần cho một tin nhắn
+model MessageReaction {
+  id        String   @id @default(uuid())
+  messageId String   @map("message_id")
+  userId    String   @map("user_id")
+  emoji     String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+  @@map("message_reactions")
 }
 
 // ===== Xin tham gia / mời tham gia tổ chức =====

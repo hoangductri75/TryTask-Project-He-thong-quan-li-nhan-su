@@ -26,12 +26,12 @@ export default function OrgSwitcher() {
       )}
 
       <button
-        className="icon-btn"
+        className="icon-btn org-add-btn"
         aria-label="Tạo tổ chức mới"
         title="Tạo tổ chức mới"
         onClick={() => setCreating(true)}
       >
-        <Plus size={18} />
+        <Plus size={18} strokeWidth={2.5} />
       </button>
 
       {creating && (

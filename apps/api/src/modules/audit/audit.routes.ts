@@ -6,6 +6,7 @@ import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
 import { authenticate } from '../../middlewares/auth.js';
 import { orgOf, requireOrg } from '../orgs/access.js';
+import { auditTokenValid } from './audit-pin.routes.js';
 
 const listQuery = z.object({
   action: z.string().trim().max(50).optional(),
@@ -23,6 +24,11 @@ export async function auditRoutes(app: FastifyInstance) {
       // Nhật ký chứa thao tác của mọi người: chỉ Chủ sở hữu của chính tổ chức này được xem
       if (!orgOf(request).isOwner) {
         return reply.code(403).send({ message: 'Ban khong co quyen thuc hien thao tac nay' });
+      }
+
+      // Phải nhập mã PIN nhật ký (do chủ sở hữu đặt) mới xem được
+      if (!auditTokenValid(request, orgOf(request).orgId)) {
+        return reply.code(403).send({ message: 'Can nhap ma PIN de xem nhat ky', code: 'AUDIT_PIN_REQUIRED' });
       }
 
       const parsed = listQuery.safeParse(request.query);

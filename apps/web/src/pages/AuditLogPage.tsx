@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { ApiError, isAbortError } from '../api/http';
-import { listAdminAuditLogs, listAuditLogs } from '../api/audit';
+import { clearAuditToken, getAuditPinStatus, hasAuditToken, listAdminAuditLogs, listAuditLogs } from '../api/audit';
 import type { AuditLogResponse } from '../api/audit';
+import AuditPinGate from '../components/AuditPinGate';
+import { useOrg } from '../org/useOrg';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { actionLabels } from '../utils/auditLabels';
 import './EmployeesPage.css';
@@ -20,8 +22,7 @@ function formatDateTime(iso: string): string {
 }
 
 // scope="org": nhật ký của tổ chức đang chọn (chủ sở hữu); scope="platform": toàn hệ thống (chủ ứng dụng)
-export default function AuditLogPage({ scope = 'org' }: { scope?: 'org' | 'platform' }) {
-  const platform = scope === 'platform';
+function AuditLogList({ platform, onLocked, onChangePin }: { platform: boolean; onLocked: () => void; onChangePin: () => void }) {
   const [action, setAction] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -42,12 +43,17 @@ export default function AuditLogPage({ scope = 'org' }: { scope?: 'org' | 'platf
       .then((data) => setResult({ key: requestKey, data, error: null }))
       .catch((err: unknown) => {
         if (isAbortError(err)) return;
+        if (err instanceof ApiError && err.serverMessage === 'Can nhap ma PIN de xem nhat ky') {
+          clearAuditToken();
+          onLocked();
+          return;
+        }
         const message = err instanceof ApiError ? err.message : 'Đã xảy ra lỗi không xác định.';
         setResult({ key: requestKey, data: null, error: message });
       });
 
     return () => controller.abort();
-  }, [requestKey, action, debouncedSearch, page, platform]);
+  }, [requestKey, action, debouncedSearch, page, platform, onLocked]);
 
   const data = result?.data ?? null;
   const errorMessage = !loading ? (result?.error ?? null) : null;
@@ -56,6 +62,11 @@ export default function AuditLogPage({ scope = 'org' }: { scope?: 'org' | 'platf
   return (
     <div>
       <div className="page-header">
+        {!platform && (
+          <button type="button" className="btn-outline" style={{ float: 'right' }} onClick={onChangePin}>
+            Đổi mã PIN
+          </button>
+        )}
         <h1>Nhật ký thao tác</h1>
         <p>
           {platform
@@ -178,6 +189,57 @@ export default function AuditLogPage({ scope = 'org' }: { scope?: 'org' | 'platf
             </div>
           </div>
         </>
+      )}
+    </div>
+  );
+}
+
+type Gate = 'checking' | 'setup' | 'enter' | 'change' | 'open' | 'error';
+
+// scope="org": nhật ký của tổ chức đang chọn, cần mã PIN do chủ sở hữu đặt; scope="platform": toàn hệ thống (chủ ứng dụng)
+export default function AuditLogPage({ scope = 'org' }: { scope?: 'org' | 'platform' }) {
+  const { current } = useOrg();
+  const orgId = current?.id ?? '';
+  const platform = scope === 'platform';
+  const [gate, setGate] = useState<Gate>(platform ? 'open' : 'checking');
+  const [canReset, setCanReset] = useState(false);
+
+  useEffect(() => {
+    if (platform) return;
+    let cancelled = false;
+    setGate('checking');
+    getAuditPinStatus()
+      .then((st) => {
+        if (cancelled) return;
+        setCanReset(st.canResetWithPassword);
+        setGate(!st.hasPin ? 'setup' : hasAuditToken(orgId) ? 'open' : 'enter');
+      })
+      .catch(() => {
+        if (!cancelled) setGate('error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [platform, orgId]);
+
+  if (gate === 'open') {
+    return <AuditLogList platform={platform} onLocked={() => setGate('enter')} onChangePin={() => setGate('change')} />;
+  }
+  return (
+    <div>
+      <div className="page-header">
+        <h1>Nhật ký thao tác</h1>
+      </div>
+      {gate === 'checking' && <p>Đang tải...</p>}
+      {gate === 'error' && <div className="alert-error">Không tải được thông tin. Vui lòng thử lại.</div>}
+      {(gate === 'setup' || gate === 'enter' || gate === 'change') && (
+        <AuditPinGate
+          orgId={orgId}
+          mode={gate}
+          canReset={canReset}
+          onDone={() => setGate('open')}
+          onCancel={gate === 'change' ? () => setGate('open') : undefined}
+        />
       )}
     </div>
   );
