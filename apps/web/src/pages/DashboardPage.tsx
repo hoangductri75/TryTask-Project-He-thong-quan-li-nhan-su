@@ -15,6 +15,9 @@ import { getDashboardStats } from '../api/dashboard';
 import type { DashboardStats } from '../api/dashboard';
 import { useAuth } from '../auth/useAuth';
 import { useOrg } from '../org/useOrg';
+import { getMyEmployee } from '../api/employees';
+import type { Employee } from '../api/employees';
+import Avatar from '../components/Avatar';
 import './DashboardPage.css';
 
 type Loaded = { key: string; data: DashboardStats | null; error: string | null };
@@ -189,6 +192,13 @@ function QuickLinks() {
 export default function DashboardPage() {
   const { user } = useAuth();
   const { current } = useOrg();
+  const [me, setMe] = useState<Employee | null>(null);
+useEffect(() => {
+  if (!current) return;
+  getMyEmployee()
+    .then(setMe)
+    .catch(() => setMe(null));
+}, [current?.id]);
   const isStaff =
     !!current &&
     ['employees.view_all', 'employees.manage', 'leave.approve_team', 'leave.approve_all'].some((p) =>
@@ -197,12 +207,17 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <div className="page-header">
-        <h1>{current ? current.name : 'Tổng quan'}</h1>
-        <p>
-          Tổng quan · Xin chào, {user?.email}
-          {current ? ` · ${current.roleName}` : ''}
-        </p>
+            <div className="page-header">
+        <h1>TỔNG QUAN</h1>
+        <p>Tổ chức: {current?.name ?? '—'}</p>
+      </div>
+
+      <div className="dash-greeting">
+        <Avatar name={me?.fullName ?? user?.email ?? '?'} url={me?.avatarUrl} size={64} />
+        <div>
+          <div className="dash-hello">Xin chào{me ? `, ${me.fullName}` : ''}!</div>
+          <div className="dash-role">{me?.position?.title ?? current?.roleName ?? '—'}</div>
+        </div>
       </div>
 
       {isStaff ? <StatsView /> : <QuickLinks />}

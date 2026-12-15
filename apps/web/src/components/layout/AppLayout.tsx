@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 import OrgKeyedOutlet from '../OrgKeyedOutlet';
 import { useAuth } from '../../auth/useAuth';
 import { useOrg } from '../../org/useOrg';
@@ -14,7 +14,8 @@ export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const { orgs, loading } = useOrg();
-
+  const { pathname } = useLocation();
+  const isDashboard = pathname === '/dashboard';
   // Chủ ứng dụng chưa thuộc tổ chức nào thì vào thẳng khu quản trị.
   // Nếu cũng là sếp (có tổ chức) thì vào giao diện người dùng và tự chuyển qua lại bằng nút trên đầu trang.
   if (user?.isPlatformAdmin && !loading && orgs.length === 0) return <Navigate to="/admin" replace />;
@@ -23,7 +24,7 @@ export default function AppLayout() {
     <div className="app-shell">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
-      <div className="app-main">
+      <div className={isDashboard ? 'app-main app-main--hero' : 'app-main'}>
         <Header onMenuClick={() => setSidebarOpen(true)} />
         <main className="app-content">
           {/* Trang con (Dashboard, Nhân viên...) được chèn vào đây */}

@@ -85,6 +85,10 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
   });
   return data.employee;
 }
+export async function deleteEmployee(id: string): Promise<void> {
+  await apiFetch<void>(`/employees/${id}`, { method: 'DELETE' });
+}
+
 // ===== Cấp tài khoản đăng nhập =====
 export type CreatedAccount = {
   email: string;

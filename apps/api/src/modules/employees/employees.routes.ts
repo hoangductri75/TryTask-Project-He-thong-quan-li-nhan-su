@@ -329,6 +329,66 @@ export async function employeeRoutes(app: FastifyInstance) {
   });
 
   // ===== Sửa nhân viên (kể cả đổi trạng thái) =====
+  // ===== Xóa nhân viên (chỉ khi chưa có dữ liệu liên quan; ngược lại nên chuyển sang "Đã nghỉ việc") =====
+  app.delete('/employees/:id', writeGuard, async (request, reply) => {
+    const { orgId } = orgOf(request);
+    const params = idParams.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
+    const { id } = params.data;
+
+    const emp = await prisma.employee.findFirst({
+      where: { id, orgId },
+      select: { id: true, userId: true, fullName: true, employeeCode: true },
+    });
+    if (!emp) return reply.code(404).send({ message: 'Khong tim thay nhan vien' });
+    if (emp.userId === request.user.sub) {
+      return reply.code(409).send({ message: 'Bạn không thể tự xóa hồ sơ của chính mình.' });
+    }
+
+    if (emp.userId) {
+      const owner = await prisma.membership.findFirst({
+        where: { orgId, userId: emp.userId, role: { isOwner: true } },
+        select: { id: true },
+      });
+      if (owner) return reply.code(409).send({ message: 'Không thể xóa hồ sơ của chủ sở hữu tổ chức.' });
+    }
+
+    const [attendance, leaves, tasks, payslips, reports] = await Promise.all([
+      prisma.attendanceRecord.count({ where: { employeeId: id } }),
+      prisma.leaveRequest.count({ where: { employeeId: id } }),
+      prisma.task.count({ where: { assigneeId: id } }),
+      prisma.payslip.count({ where: { employeeId: id } }),
+      prisma.employee.count({ where: { managerId: id } }),
+    ]);
+    if (reports > 0) {
+      return reply.code(409).send({ message: 'Nhân viên này đang quản lý người khác. Hãy đổi quản lý của họ trước khi xóa.' });
+    }
+    if (attendance + leaves + tasks + payslips > 0) {
+      return reply.code(409).send({
+        message: 'Nhân viên đã có dữ liệu chấm công, nghỉ phép, công việc hoặc lương. Hãy đổi trạng thái sang "Đã nghỉ việc" để giữ lịch sử.',
+      });
+    }
+
+    try {
+      await prisma.$transaction([
+        prisma.salaryProfile.deleteMany({ where: { employeeId: id } }),
+        // Thu hồi quyền truy cập tổ chức này (tài khoản đăng nhập vẫn giữ nguyên)
+        ...(emp.userId ? [prisma.membership.deleteMany({ where: { orgId, userId: emp.userId } })] : []),
+        prisma.employee.delete({ where: { id } }),
+      ]);
+    } catch {
+      return reply.code(409).send({ message: 'Không xóa được vì nhân viên còn dữ liệu liên quan. Hãy đổi trạng thái sang "Đã nghỉ việc".' });
+    }
+
+    await recordAudit(request, {
+      action: 'EMPLOYEE_DELETED',
+      entityType: 'Employee',
+      entityId: id,
+      summary: `Xóa nhân viên ${emp.employeeCode} - ${emp.fullName}`,
+    });
+    return reply.code(204).send();
+  });
+
   app.patch('/employees/:id', writeGuard, async (request, reply) => {
     const { orgId } = orgOf(request);
     const params = idParams.safeParse(request.params);

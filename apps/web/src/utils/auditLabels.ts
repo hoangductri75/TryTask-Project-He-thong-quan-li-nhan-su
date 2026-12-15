@@ -24,6 +24,7 @@ export const actionLabels: Record<string, string> = {
   PAYROLL_FINALIZED: 'Chốt bảng lương',
   PAYSLIP_ADJUSTED: 'Điều chỉnh phiếu lương',
   PAY_PIN_CHANGED: 'Đổi mã PIN xem lương',
+  EMPLOYEE_DELETED: 'Xóa nhân viên',
   NATIONAL_ID_VIEWED: 'Xem số CCCD',
   PROFILE_UPDATED: 'Cập nhật thông tin cá nhân',
   PAYROLL_EXPORTED: 'Xuất bảng lương',

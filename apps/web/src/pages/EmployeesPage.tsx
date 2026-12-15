@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Plus, Search, Wallet } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2, Wallet } from 'lucide-react';
 import { ApiError, isAbortError } from '../api/http';
-import { listEmployees } from '../api/employees';
+import { deleteEmployee, listEmployees } from '../api/employees';
 import type { Employee, EmployeeListResponse, EmployeeStatus } from '../api/employees';
 import { listDepartments, listPositions } from '../api/lookups';
 import type { DepartmentOption, PositionOption } from '../api/lookups';
@@ -42,6 +42,17 @@ export default function EmployeesPage() {
   const [viewId, setViewId] = useState<string | null>(null);
   const [salaryFor, setSalaryFor] = useState<Employee | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const handleDelete = async (emp: Employee) => {
+    if (!window.confirm(`Xóa nhân viên ${emp.fullName} (${emp.employeeCode})? Thao tác này không thể hoàn tác.`)) return;
+    try {
+      await deleteEmployee(emp.id);
+      setNotice(`Đã xóa nhân viên ${emp.fullName}.`);
+      setReloadCount((c) => c + 1);
+    } catch (err) {
+      setNotice(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không xóa được nhân viên.');
+    }
+  };
 
   // Chờ người dùng gõ xong mới tìm
   const debouncedSearch = useDebouncedValue(search.trim(), 400);
@@ -325,6 +336,14 @@ export default function EmployeesPage() {
                           onClick={() => setModal({ employee: emp })}
                         >
                           <Pencil size={16} />
+                        </button>
+                        <button
+                          className="icon-btn"
+                          title="Xóa"
+                          aria-label={`Xóa ${emp.fullName}`}
+                          onClick={() => void handleDelete(emp)}
+                        >
+                          <Trash2 size={16} />
                         </button>
                       </div>
                     </td>
