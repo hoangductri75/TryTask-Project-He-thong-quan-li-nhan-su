@@ -15,6 +15,7 @@ import EmployeesPage from './pages/EmployeesPage';
 import DepartmentsPage from './pages/DepartmentsPage';
 import OrgChartPage from './pages/OrgChartPage';
 import OrganizationPage from './pages/OrganizationPage';
+import JoinPage from './pages/JoinPage';
 import MyProfilePage from './pages/MyProfilePage';
 import MyPayslipsPage from './pages/MyPayslipsPage';
 import AttendancePage from './pages/AttendancePage';
@@ -75,6 +76,7 @@ function App() {
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/me" element={<MyProfilePage />} />
               <Route path="/organization" element={<OrganizationPage />} />
+              <Route path="/join" element={<JoinPage />} />
               <Route path="/billing" element={<BillingPage />} />
               <Route path="/support" element={<SupportPage />} />
               <Route path="/payslips" element={<MyPayslipsPage />} />

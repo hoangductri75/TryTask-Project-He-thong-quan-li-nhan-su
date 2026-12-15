@@ -12,12 +12,13 @@ import {
 } from '../api/orgs';
 import type { OrgMember, OrgRoleItem, PermissionInfo } from '../api/orgs';
 import { useAuth } from '../auth/useAuth';
+import JoinManager from '../components/JoinManager';
 import RoleModal from '../components/RoleModal';
 import { useOrg } from '../org/useOrg';
 import { orgErrorText } from '../utils/orgErrors';
 import './EmployeesPage.css';
 
-type Tab = 'members' | 'roles';
+type Tab = 'members' | 'roles' | 'join';
 type Loaded = { key: string; members: OrgMember[]; roles: OrgRoleItem[]; error: string | null };
 
 function formatJoined(iso: string): string {
@@ -41,6 +42,7 @@ export default function OrganizationPage() {
   const canRoles = myPermissions.includes('roles.manage');
   const canSeeRoles = canMembers || canRoles;
   const canRename = myPermissions.includes('org.manage');
+  const canJoin = myPermissions.includes('employees.manage') || myPermissions.includes('members.manage');
 
   const orgId = current?.id ?? null;
   const key = `${orgId}|${reload}`;
@@ -171,11 +173,25 @@ export default function OrganizationPage() {
             Vai trò
           </button>
         )}
+        {canJoin && (
+          <button
+            role="tab"
+            aria-selected={tab === 'join'}
+            className={`tab ${tab === 'join' ? 'tab--active' : ''}`}
+            onClick={() => setTab('join')}
+          >
+            Tham gia
+          </button>
+        )}
       </div>
 
-      {result === null && <div className="empty-state">Đang tải...</div>}
+      {tab === 'join' && canJoin && (
+        <JoinManager orgId={current.id} orgName={current.name} onChanged={() => setReload((c) => c + 1)} />
+      )}
 
-      {errorMessage && (
+      {tab !== 'join' && result === null && <div className="empty-state">Đang tải...</div>}
+
+      {tab !== 'join' && errorMessage && (
         <div className="empty-state empty-state--error" role="alert">
           <h2>Không tải được dữ liệu</h2>
           <p>{errorMessage}</p>

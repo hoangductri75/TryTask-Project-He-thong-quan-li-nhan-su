@@ -63,6 +63,7 @@ model User {
   notifications  Notification[]
   chatMembers    ConversationMember[]
   chatMessages   ChatMessage[]
+  joinRequests   JoinRequest[]
 
   @@map("users")
 }
@@ -491,6 +492,7 @@ model Organization {
   id              String           @id @default(uuid())
   name            String
   isDefault       Boolean          @default(false) @map("is_default")
+  joinCode        String?          @unique @map("join_code")
   createdAt       DateTime         @default(now()) @map("created_at")
 
   roles             OrgRole[]
@@ -508,6 +510,7 @@ model Organization {
   payslips          Payslip[]
   auditLogs         AuditLog[]
   conversations     Conversation[]
+  joinRequests      JoinRequest[]
 
   @@map("organizations")
 }
@@ -661,4 +664,31 @@ model ChatMessage {
 
   @@index([conversationId, createdAt])
   @@map("chat_messages")
+}
+
+// ===== Xin tham gia / mời tham gia tổ chức =====
+// direction: REQUEST (người dùng xin vào) hoặc INVITE (tổ chức mời một email)
+// status: PENDING | APPROVED | REJECTED | CANCELLED
+model JoinRequest {
+  id          String    @id @default(uuid())
+  orgId       String    @map("org_id")
+  direction   String
+  status      String    @default("PENDING")
+  userId      String?   @map("user_id")
+  email       String
+  fullName    String?   @map("full_name")
+  message     String?
+  roleId      String?   @map("role_id")
+  createdById String?   @map("created_by_id")
+  decidedById String?   @map("decided_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  decidedAt   DateTime? @map("decided_at")
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, status])
+  @@index([userId, status])
+  @@index([email, status])
+  @@map("join_requests")
 }

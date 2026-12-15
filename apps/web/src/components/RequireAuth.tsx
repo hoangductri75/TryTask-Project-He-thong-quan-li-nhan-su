@@ -12,7 +12,7 @@ export default function RequireAuth() {
 
   // Chưa đăng nhập: chuyển về /login, nhớ lại trang đang định vào
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }
 
   // Đã đăng nhập: cho hiện trang con bên trong

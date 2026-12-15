@@ -3,6 +3,9 @@ import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { apiFetch } from '../api/http';
 import { useOrg } from '../org/useOrg';
+import CreateOrgModal from './CreateOrgModal';
+import JoinPanel from './JoinPanel';
+import { getMyJoin } from '../api/join';
 
 type StatusItem = {
   id: string;
@@ -25,7 +28,9 @@ type Info = {
 const ALLOWED_WHEN_BLOCKED = ['/billing', '/support'];
 
 export default function OrgGate({ children }: { children: ReactNode }) {
-  const { current } = useOrg();
+  const { current, orgs, loading, selectOrg, reload } = useOrg();
+  const [creating, setCreating] = useState(false);
+  const [inviteCount, setInviteCount] = useState(0);
   const { pathname } = useLocation();
   const orgId = current?.id ?? null;
   const [info, setInfo] = useState<Info | null>(null);
@@ -55,6 +60,50 @@ export default function OrgGate({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [orgId]);
+
+  // Có lời mời tham gia tổ chức khác thì nhắc ở đầu trang
+  useEffect(() => {
+    const controller = new AbortController();
+    getMyJoin(controller.signal)
+      .then((d) => setInviteCount(d.invites.length))
+      .catch(() => setInviteCount(0));
+    return () => controller.abort();
+  }, [orgId]);
+
+  // Trang xin tham gia (mở từ mã QR) dùng được cả khi chưa có tổ chức
+  if (pathname === '/join') return <>{children}</>;
+
+  // Chưa thuộc tổ chức nào: báo rõ, gợi ý tham gia tổ chức có sẵn hoặc tự tạo tổ chức mới
+  if (!loading && orgs.length === 0) {
+    return (
+      <div className="no-org">
+        <div className="no-org-head">
+          <h2>Tài khoản của bạn chưa thuộc tổ chức nào</h2>
+          <p>Hãy tham gia tổ chức của công ty bạn, hoặc tự tạo tổ chức mới của riêng mình.</p>
+        </div>
+        <div className="no-org-grid">
+          <JoinPanel />
+          <section className="no-org-create">
+            <h3>Hoặc tạo tổ chức mới</h3>
+            <p>Bạn sẽ là chủ sở hữu, có thể thêm phòng ban, nhân viên và duyệt người xin tham gia.</p>
+            <button className="btn-primary btn-primary--inline" onClick={() => setCreating(true)}>
+              Tạo tổ chức mới
+            </button>
+          </section>
+        </div>
+        {creating && (
+          <CreateOrgModal
+            onClose={() => setCreating(false)}
+            onCreated={(id) => {
+              setCreating(false);
+              selectOrg(id);
+              reload();
+            }}
+          />
+        )}
+      </div>
+    );
+  }
 
   if (orgId && (!info || info.orgId !== orgId)) {
     return <div className="page-loading">Đang tải...</div>;
@@ -95,6 +144,14 @@ export default function OrgGate({ children }: { children: ReactNode }) {
 
   return (
     <>
+      {inviteCount > 0 && (
+        <div className="banner-warn">
+          <span>
+            Bạn có <strong>{inviteCount} lời mời</strong> tham gia tổ chức.
+          </span>
+          <Link to="/join">Xem lời mời</Link>
+        </div>
+      )}
       {showWarning && info && (
         <div className="banner-warn">
           <span>

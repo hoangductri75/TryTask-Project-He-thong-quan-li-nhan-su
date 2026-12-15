@@ -82,6 +82,7 @@ export default function NotificationBell() {
     if (n.taskId) navigate(`/tasks?open=${n.taskId}`);
     else if (n.type === 'PAYROLL') navigate('/payslips');
     else if (n.type === 'ANNOUNCEMENT') navigate('/announcements');
+    else if (n.type === 'JOIN_REQUEST') navigate('/organization');
   };
 
   const readAll = async () => {
