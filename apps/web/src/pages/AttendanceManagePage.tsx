@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { SlidersHorizontal } from 'lucide-react';
 import { ApiError, isAbortError } from '../api/http';
 import { getAttendanceReport, getDaily } from '../api/attendance';
 import AttendancePhotoLink from '../components/AttendancePhotoLink';
-import AttendanceSettingsPanel from '../components/AttendanceSettingsPanel';
 import ReportButtons from '../components/ReportButtons';
 import { useOrg } from '../org/useOrg';
 import type { DailyResponse } from '../api/attendance';
@@ -180,14 +181,24 @@ function DailySection() {
 }
 
 export default function AttendanceManagePage() {
+  const { current } = useOrg();
+  const canSettings =
+    !!current?.isOwner ||
+    ['attendance.view_team', 'attendance.view_all', 'employees.manage'].some((p) => current?.permissions.includes(p));
   return (
     <div>
-      <div className="page-header">
-        <h1>Chấm công nhân viên</h1>
-        <p>Theo dõi chấm công của nhân viên theo từng ngày</p>
+      <div className="page-header-row" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+        <div className="page-header">
+          <h1>Chấm công nhân viên</h1>
+          <p>Theo dõi chấm công của nhân viên theo từng ngày</p>
+        </div>
+        {canSettings && (
+          <Link to="/attendance/manage/settings" className="btn-outline att-settings-link">
+            <SlidersHorizontal size={16} /> Cài đặt chấm công
+          </Link>
+        )}
       </div>
 
-      <AttendanceSettingsPanel />
       <DailySection />
       <MonthlyReport />
     </div>

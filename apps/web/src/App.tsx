@@ -19,6 +19,7 @@ import MyProfilePage from './pages/MyProfilePage';
 import MyPayslipsPage from './pages/MyPayslipsPage';
 import AttendancePage from './pages/AttendancePage';
 import AttendanceManagePage from './pages/AttendanceManagePage';
+import AttendanceSettingsPage from './pages/AttendanceSettingsPage';
 import LeavePage from './pages/LeavePage';
 import ApprovalsPage from './pages/ApprovalsPage';
 import TasksPage from './pages/TasksPage';
@@ -115,6 +116,9 @@ function App() {
                 }
               >
                 <Route path="/attendance/manage" element={<AttendanceManagePage />} />
+              </Route>
+              <Route element={<RequirePermission anyOf={['attendance.view_team', 'attendance.view_all', 'employees.manage']} />}>
+                <Route path="/attendance/manage/settings" element={<AttendanceSettingsPage />} />
               </Route>
               <Route element={<RequirePermission anyOf={['leave.approve_team', 'leave.approve_all']} />}>
                 <Route path="/approvals" element={<ApprovalsPage />} />

@@ -14,8 +14,9 @@ import OfficeMap from './OfficeMap';
 import './AttendanceSettingsPanel.css';
 
 const texts: Record<string, string> = {
-  'Hay them it nhat mot van phong truoc khi bat kiem tra vi tri': 'Hãy thêm ít nhất một văn phòng trước khi bật kiểm tra vị trí.',
-  'Khong the xoa van phong cuoi cung khi dang bat kiem tra vi tri': 'Không thể xóa văn phòng cuối cùng khi đang bật kiểm tra vị trí.',
+  'Can dat it nhat mot vi tri van phong truoc khi bat kiem tra vi tri': 'Hãy thêm ít nhất một văn phòng (bên dưới) trước khi bật kiểm tra vị trí.',
+  'Dang bat kiem tra vi tri, khong the xoa van phong cuoi cung': 'Đang bật kiểm tra vị trí nên không thể xóa văn phòng cuối cùng. Hãy tắt kiểm tra vị trí trước.',
+  'Toi da 20 vi tri van phong': 'Tối đa 20 văn phòng.',
 };
 
 function msg(err: unknown): string {
@@ -119,9 +120,6 @@ export default function AttendanceSettingsPanel() {
 
   return (
     <section className="section att-settings">
-      <div className="section-head">
-        <h2 className="section-title">Cài đặt chấm công</h2>
-      </div>
       <div className="att-switches">
         {switches.map((s) => (
           <label key={s.key} className="att-switch">
