@@ -20,14 +20,15 @@ export function storageLimitBytes(maxEmployees: number): number {
 
 // Tổng dung lượng tệp tổ chức đang dùng: tệp trong tin nhắn chưa thu hồi và tệp đính kèm công việc
 export async function orgStorageUsed(orgId: string): Promise<number> {
-  const [chat, tasks] = await Promise.all([
+  const [chat, tasks, photos] = await Promise.all([
     prisma.chatMessage.aggregate({
       _sum: { fileSize: true },
       where: { conversation: { orgId }, filePath: { not: null } },
     }),
     prisma.taskAttachment.aggregate({ _sum: { fileSize: true }, where: { task: { orgId } } }),
+    prisma.attendancePhoto.aggregate({ _sum: { fileSize: true }, where: { orgId } }),
   ]);
-  return (chat._sum.fileSize ?? 0) + (tasks._sum.fileSize ?? 0);
+  return (chat._sum.fileSize ?? 0) + (tasks._sum.fileSize ?? 0) + (photos._sum.fileSize ?? 0);
 }
 
 export async function storageStatus(orgId: string) {

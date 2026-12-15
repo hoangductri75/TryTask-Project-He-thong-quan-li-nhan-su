@@ -10,7 +10,9 @@ import { formatDate } from '../utils/format';
 import { formatRange, leaveErrorText, leaveStatusLabels, leaveTypeLabels } from '../utils/leaveLabels';
 import '../components/EmployeeFormModal.css';
 import PersonLink from '../components/PersonLink';
+import WfhApprovals from '../components/WfhApprovals';
 import './LeavePage.css';
+import './AttendancePage.css';
 
 type Tab = Extract<LeaveStatus, 'PENDING' | 'APPROVED' | 'REJECTED'>;
 
@@ -344,6 +346,7 @@ export default function ApprovalsPage() {
           onDone={handleRejected}
         />
       )}
+      <WfhApprovals />
     </div>
   );
 }

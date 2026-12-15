@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ApiError, isAbortError } from '../api/http';
 import { getAttendanceReport, getDaily } from '../api/attendance';
+import AttendancePhotoLink from '../components/AttendancePhotoLink';
+import AttendanceSettingsPanel from '../components/AttendanceSettingsPanel';
 import ReportButtons from '../components/ReportButtons';
 import { useOrg } from '../org/useOrg';
 import type { DailyResponse } from '../api/attendance';
@@ -45,7 +47,7 @@ function MonthlyReport() {
             title: `Báo cáo chấm công tháng ${month.slice(5)}/${month.slice(0, 4)}`,
             subtitle: current?.name,
             fileBase: `cham-cong-${month}`,
-            headers: ['Mã NV', 'Họ tên', 'Phòng ban', 'Số ngày công', 'Tổng giờ làm', 'Số ngày chưa ra ca'],
+            headers: ['Mã NV', 'Họ tên', 'Phòng ban', 'Số ngày công', 'Tổng giờ làm', 'Số ngày chưa ra ca', 'Số ngày làm tại nhà'],
             rows: data.items.map((i) => [
               i.employeeCode,
               i.fullName,
@@ -53,6 +55,7 @@ function MonthlyReport() {
               i.daysWorked,
               Math.round((i.totalMinutes / 60) * 100) / 100,
               i.missingCheckout,
+              i.wfhDays,
             ]),
           };
         }}
@@ -135,6 +138,7 @@ function DailySection() {
                     <th>Vào ca</th>
                     <th>Ra ca</th>
                     <th>Thời gian làm</th>
+                    <th>Địa điểm / ảnh</th>
                     <th>Trạng thái</th>
                   </tr>
                 </thead>
@@ -150,12 +154,17 @@ function DailySection() {
                       <td>{formatTime(item.record?.checkOutAt ?? null)}</td>
                       <td>{formatMinutes(item.record?.workedMinutes ?? null)}</td>
                       <td>
+                        {item.record?.checkInPlace ?? ''}
+                        <AttendancePhotoLink photoId={item.record?.checkInPhotoId ?? null} label="ảnh vào" />{' '}
+                        <AttendancePhotoLink photoId={item.record?.checkOutPhotoId ?? null} label="ảnh ra" />
+                      </td>
+                      <td>
                         <span
                           className={`status-badge ${
-                            item.record ? 'status-badge--active' : 'status-badge--resigned'
+                            item.record || item.wfh ? 'status-badge--active' : 'status-badge--resigned'
                           }`}
                         >
-                          {item.record ? 'Đã chấm công' : 'Chưa chấm công'}
+                          {item.record ? 'Đã chấm công' : item.wfh ? 'Làm tại nhà' : 'Chưa chấm công'}
                         </span>
                       </td>
                     </tr>
@@ -178,6 +187,7 @@ export default function AttendanceManagePage() {
         <p>Theo dõi chấm công của nhân viên theo từng ngày</p>
       </div>
 
+      <AttendanceSettingsPanel />
       <DailySection />
       <MonthlyReport />
     </div>

@@ -26,6 +26,7 @@ export function previewText(m: ChatMessage | null) {
   if (m.file) {
     if (m.file.type.startsWith('image/')) return 'Đã gửi một ảnh';
     if (m.file.type.startsWith('video/')) return 'Đã gửi một video';
+    if (m.file.type.startsWith('audio/')) return 'Đã gửi tin nhắn thoại';
     return `Đã gửi tệp ${m.file.name}`;
   }
   return m.body;
@@ -34,7 +35,7 @@ export function previewText(m: ChatMessage | null) {
 // Tệp trong tin nhắn: ảnh, video hiển thị luôn; tài liệu bấm để tải về
 export function FileView({ message, small = false }: { message: ChatMessage; small?: boolean }) {
   const file = message.file!;
-  const media = file.type.startsWith('image/') || file.type.startsWith('video/');
+  const media = file.type.startsWith('image/') || file.type.startsWith('video/') || file.type.startsWith('audio/');
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -80,6 +81,7 @@ export function FileView({ message, small = false }: { message: ChatMessage; sma
         <img className={cls} src={url} alt={file.name} />
       </a>
     );
+  if (file.type.startsWith('audio/') && url) return <audio className="chat-voice" src={url} controls preload="metadata" />;
   if (file.type.startsWith('video/') && url) return <video className={cls} src={url} controls preload="metadata" />;
   return (
     <button type="button" className="chat-doc" onClick={download}>

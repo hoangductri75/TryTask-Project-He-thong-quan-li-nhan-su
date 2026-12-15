@@ -15,6 +15,8 @@ import { employeeRoutes } from './modules/employees/employees.routes.js';
 import { employeeAccountRoutes } from './modules/employees/employee-accounts.routes.js';
 import { meRoutes } from './modules/me/me.routes.js';
 import { attendanceRoutes } from './modules/attendance/attendance.routes.js';
+import { attendanceAdminRoutes } from './modules/attendance/attendance-admin.routes.js';
+import { startPhotoRetention } from './modules/attendance/photo-retention.js';
 import { leaveRoutes } from './modules/leave/leave.routes.js';
 import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
 import { auditRoutes } from './modules/audit/audit.routes.js';
@@ -97,6 +99,7 @@ await app.register(employeeAccountRoutes);
 await app.register(meRoutes);
 await app.register(nationalIdRoutes);
 await app.register(attendanceRoutes);
+await app.register(attendanceAdminRoutes);
 await app.register(leaveRoutes);
 await app.register(dashboardRoutes);
 await app.register(auditRoutes);
@@ -123,6 +126,7 @@ await app.register(assistantRoutes); // trợ lý ảo
 
 startExpiryReminders();
 startAuditRetention();
+startPhotoRetention();
 
 const start = async () => {
   try {

@@ -141,6 +141,7 @@ model Employee {
   manager           Employee?          @relation("ManagerReports", fields: [managerId], references: [id])
   reports           Employee[]         @relation("ManagerReports")
   attendanceRecords AttendanceRecord[]
+  wfhRequests       WfhRequest[]
   leaveRequests     LeaveRequest[]
   assignedTasks     Task[]             @relation("TaskAssignee")
   approverTasks     Task[]             @relation("TaskApprover")
@@ -185,6 +186,17 @@ model AttendanceRecord {
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
 
+  // Vị trí lúc vào/ra ca (nếu có) và tên văn phòng khớp
+  checkInLat       Float?  @map("check_in_lat")
+  checkInLng       Float?  @map("check_in_lng")
+  checkInAccuracy  Float?  @map("check_in_accuracy")
+  checkInPlace     String? @map("check_in_place")
+  checkOutLat      Float?  @map("check_out_lat")
+  checkOutLng      Float?  @map("check_out_lng")
+  checkOutAccuracy Float?  @map("check_out_accuracy")
+  checkOutPlace    String? @map("check_out_place")
+  photos           AttendancePhoto[]
+
   employee Employee      @relation(fields: [employeeId], references: [id])
   orgId    String?       @map("org_id")
   org      Organization? @relation(fields: [orgId], references: [id])
@@ -194,6 +206,72 @@ model AttendanceRecord {
   @@index([workDate])
   @@index([orgId])
   @@map("attendance_records")
+}
+
+// ===== Chấm công nâng cao: cài đặt, văn phòng, ảnh, làm việc tại nhà =====
+model AttendanceSetting {
+  orgId           String   @id @map("org_id")
+  requireLocation Boolean  @default(false) @map("require_location")
+  requirePhoto    Boolean  @default(false) @map("require_photo")
+  allowWfh        Boolean  @default(false) @map("allow_wfh")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@map("attendance_settings")
+}
+
+model OfficeLocation {
+  id        String   @id @default(uuid())
+  orgId     String   @map("org_id")
+  name      String
+  latitude  Float
+  longitude Float
+  radiusM   Int      @default(100) @map("radius_m")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@map("office_locations")
+}
+
+model AttendancePhoto {
+  id        String   @id @default(uuid())
+  recordId  String   @map("record_id")
+  orgId     String   @map("org_id")
+  kind      String // IN | OUT
+  filePath  String   @map("file_path")
+  fileSize  Int      @map("file_size")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  record AttendanceRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  org    Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([recordId])
+  @@index([orgId, createdAt])
+  @@map("attendance_photos")
+}
+
+model WfhRequest {
+  id              String    @id @default(uuid())
+  orgId           String    @map("org_id")
+  employeeId      String    @map("employee_id")
+  startDate       DateTime  @map("start_date") @db.Date
+  endDate         DateTime  @map("end_date") @db.Date
+  reason          String?
+  status          String    @default("PENDING") // PENDING | APPROVED | REJECTED | CANCELLED
+  decidedByUserId String?   @map("decided_by_user_id")
+  decidedAt       DateTime? @map("decided_at")
+  decisionNote    String?   @map("decision_note")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  employee Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, status])
+  @@index([employeeId, startDate])
+  @@map("wfh_requests")
 }
 
 // ===== Nghỉ phép =====
@@ -530,6 +608,10 @@ model Organization {
   auditPinLockedUntil DateTime? @map("audit_pin_locked_until")
   createdAt       DateTime         @default(now()) @map("created_at")
 
+  attendanceSetting AttendanceSetting?
+  officeLocations   OfficeLocation[]
+  attendancePhotos  AttendancePhoto[]
+  wfhRequests       WfhRequest[]
   roles             OrgRole[]
   memberships       Membership[]
   announcements     Announcement[]

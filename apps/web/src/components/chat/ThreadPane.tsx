@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { ArrowLeft, Bot, Info, Paperclip, Phone, Pin, Search, Send, Video, X } from 'lucide-react';
+import { ArrowLeft, Bot, Info, Mic, Paperclip, Phone, Pin, Search, Send, Video, X } from 'lucide-react';
+import { useVoiceRecorder } from './useVoiceRecorder';
 import { searchMessages } from '../../api/chat';
 import type { ChatMessage, SearchResult } from '../../api/chat';
 import { useAuth } from '../../auth/useAuth';
@@ -39,6 +40,7 @@ export default function ThreadPane({ c, variant, onBack, onToggleInfo, onNavigat
   const q = useDebouncedValue(query.trim(), 350);
   const [results, setResults] = useState<SearchResult[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
+  const voice = useVoiceRecorder();
   const textInput = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const keepScroll = useRef(false);
@@ -317,6 +319,7 @@ export default function ThreadPane({ c, variant, onBack, onToggleInfo, onNavigat
         <div ref={bottomRef} />
       </div>
 
+      {voice.error && <div className="chat-error">{voice.error}</div>}
       {(c.error || c.call.error) && <div className="chat-error">{c.error ?? c.call.error}</div>}
 
       {reply && (
@@ -352,9 +355,25 @@ export default function ThreadPane({ c, variant, onBack, onToggleInfo, onNavigat
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-        <button type="submit" className="chat-send" aria-label="Gửi" disabled={c.sending || text.trim() === ''}>
-          <Send size={18} />
-        </button>
+        {voice.recording ? (
+          <>
+            <span className="chat-rec-time">● {Math.floor(voice.seconds / 60)}:{String(voice.seconds % 60).padStart(2, '0')}</span>
+            <button type="button" className="chat-attach" aria-label="Hủy ghi âm" onClick={voice.cancel}>
+              <X size={18} />
+            </button>
+            <button type="button" className="chat-send" aria-label="Gửi tin nhắn thoại" onClick={() => void voice.stop().then((f) => f && c.attach(f))}>
+              <Send size={18} />
+            </button>
+          </>
+        ) : text.trim() === '' && voice.supported ? (
+          <button type="button" className="chat-send" aria-label="Ghi âm" disabled={c.sending} onClick={() => void voice.start()}>
+            <Mic size={18} />
+          </button>
+        ) : (
+          <button type="submit" className="chat-send" aria-label="Gửi" disabled={c.sending || text.trim() === ''}>
+            <Send size={18} />
+          </button>
+        )}
       </form>
       {profileOf && <PersonModal personId={profileOf} onClose={() => setProfileOf(null)} />}
     </>

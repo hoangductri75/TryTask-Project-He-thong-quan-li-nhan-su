@@ -4,6 +4,7 @@ import OrgKeyedOutlet from '../OrgKeyedOutlet';
 import { useAuth } from '../../auth/useAuth';
 import { useOrg } from '../../org/useOrg';
 import OrgGate from '../OrgGate';
+import PermissionPrompt from '../PermissionPrompt';
 import PersonModalHost from '../PersonModalHost';
 import Header from './Header';
 import Sidebar from './Sidebar';
@@ -84,6 +85,7 @@ export default function AppLayout() {
         </main>
       </div>
       <PersonModalHost />
+      <PermissionPrompt />
     </div>
   );
 }

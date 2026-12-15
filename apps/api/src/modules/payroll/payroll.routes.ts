@@ -3,6 +3,7 @@ import '@fastify/jwt';
 import { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { companyDateString } from '../../config/time.js';
+import { approvedWfhDays } from '../attendance/attendance-rules.js';
 import { recordAudit } from '../../lib/audit.js';
 import { prisma } from '../../lib/prisma.js';
 import { formatIssues } from '../../lib/validation.js';
@@ -279,11 +280,12 @@ export async function payrollRoutes(app: FastifyInstance) {
 
     const employeeIds = profiles.map((p) => p.employee.id);
 
-    const [attendance, leaves, previous] = await Promise.all([
+    const [attendanceRecords, wfhDays, leaves, previous] = await Promise.all([
       prisma.attendanceRecord.findMany({
         where: { employeeId: { in: employeeIds }, workDate: { gte: start, lt: end } },
         select: { employeeId: true, workDate: true },
       }),
+      approvedWfhDays(employeeIds, start, end), // ngày làm tại nhà đã duyệt tính như có đi làm
       prisma.leaveRequest.findMany({
         where: {
           employeeId: { in: employeeIds },
@@ -303,6 +305,7 @@ export async function payrollRoutes(app: FastifyInstance) {
         },
       }),
     ]);
+    const attendance = [...attendanceRecords, ...wfhDays];
     const manualBy = new Map(previous.map((x) => [x.employeeId, x]));
 
     const rows: GeneratedRow[] = [];
@@ -719,8 +722,9 @@ export async function payrollRoutes(app: FastifyInstance) {
       const month = companyDateString().slice(0, 7);
       const { start, end } = monthRange(month);
       const lastDay = new Date(end.getTime() - DAY_MS);
-      const [att, lv] = await Promise.all([
+      const [attRecords, wfh, lv] = await Promise.all([
         prisma.attendanceRecord.findMany({ where: { employeeId: me.id, workDate: { gte: start, lt: end } }, select: { workDate: true } }),
+        approvedWfhDays([me.id], start, end),
         prisma.leaveRequest.findMany({
           where: { employeeId: me.id, status: 'APPROVED', startDate: { lt: end }, endDate: { gte: start } },
           select: { type: true, startDate: true, endDate: true },
@@ -732,7 +736,7 @@ export async function payrollRoutes(app: FastifyInstance) {
       });
       const standardDays = sp.workDaysPerMonth ?? period?.standardDays ?? weekdaysInMonth(month);
       const d = paidDaysOf({
-        attendance: att.map((a) => a.workDate),
+        attendance: [...attRecords, ...wfh].map((a) => a.workDate),
         leaves: lv,
         start,
         lastDay,

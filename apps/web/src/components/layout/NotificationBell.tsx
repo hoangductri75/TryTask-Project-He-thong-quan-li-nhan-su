@@ -83,6 +83,8 @@ export default function NotificationBell() {
     else if (n.type === 'PAYROLL') navigate('/payslips');
     else if (n.type === 'ANNOUNCEMENT') navigate('/announcements');
     else if (n.type === 'JOIN_REQUEST') navigate('/organization');
+    else if (n.type === 'WFH_REQUEST') navigate('/approvals');
+    else if (n.type === 'WFH_DECISION') navigate('/attendance');
   };
 
   const readAll = async () => {

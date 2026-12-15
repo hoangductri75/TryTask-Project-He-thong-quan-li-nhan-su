@@ -1,0 +1,10 @@
+.att-switches { display: grid; gap: 10px; margin-bottom: 12px; }
+.att-switch { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500; }
+.att-switch input { width: 18px; height: 18px; }
+.office-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.office-list li { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); }
+.office-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.office-editor { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.office-editor label { display: grid; gap: 6px; font-size: 14px; font-weight: 500; }
+.office-map { height: 300px; border-radius: 10px; overflow: hidden; z-index: 0; }
+.office-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

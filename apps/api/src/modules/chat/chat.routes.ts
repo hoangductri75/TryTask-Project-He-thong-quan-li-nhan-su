@@ -27,6 +27,9 @@ const MEDIA_EXT: Record<string, string> = {
   'video/mp4': 'mp4',
   'video/webm': 'webm',
   'video/quicktime': 'mov',
+  'audio/webm': 'webm',
+  'audio/mp4': 'm4a',
+  'audio/ogg': 'ogg',
 };
 
 // Tài liệu: nhận dạng theo nội dung (PDF, Office mới dạng zip, Office cũ dạng OLE) và đuôi tệp phù hợp
@@ -215,7 +218,13 @@ async function myConversation(request: FastifyRequest, id: string) {
 }
 
 export async function storeFile(buffer: Buffer, originalName: string, dir: string = CHAT_DIR) {
-  const media = sniffMime(buffer);
+  let media = sniffMime(buffer);
+  // Tin nhắn thoại: ứng dụng đặt tên tệp "voice-..." ; thùng chứa webm/mp4/ogg được coi là âm thanh
+  if (/^voice-/.test(originalName)) {
+    if (media === 'video/webm') media = 'audio/webm';
+    else if (media === 'video/mp4') media = 'audio/mp4';
+    else if (buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'OggS') media = 'audio/ogg';
+  }
   let mime: string | null = null;
   let ext: string | null = null;
   if (media) {
@@ -575,7 +584,7 @@ export async function chatRoutes(app: FastifyInstance) {
     } catch {
       return reply.code(404).send({ message: 'Khong tim thay tep' });
     }
-    const inline = msg.fileType.startsWith('image/') || msg.fileType.startsWith('video/') || msg.fileType === 'application/pdf';
+    const inline = msg.fileType.startsWith('image/') || msg.fileType.startsWith('video/') || msg.fileType.startsWith('audio/') || msg.fileType === 'application/pdf';
     reply.header('Content-Type', msg.fileType);
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header(
