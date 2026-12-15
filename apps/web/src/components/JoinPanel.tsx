@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ScanLine } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { ApiError, isAbortError } from '../api/http';
 import {
@@ -12,12 +13,24 @@ import {
 import type { MyInvite, MyJoinRequest } from '../api/join';
 import { useOrg } from '../org/useOrg';
 import { joinErrorText } from '../utils/joinErrors';
+import QrScanner from './QrScanner';
 import './JoinPanel.css';
 
 type Props = { initialCode?: string; onJoined?: () => void };
 
 const CODE_LEN = 10;
 const normalize = (v: string) => v.replace(/[\s-]/g, '').toUpperCase();
+
+// Nội dung QR có thể là đường dẫn /join?code=... hoặc chính mã tổ chức
+function codeFromQr(text: string): string {
+  try {
+    const c = new URL(text).searchParams.get('code');
+    if (c) return normalize(c);
+  } catch {
+    // không phải đường dẫn thì coi như mã
+  }
+  return normalize(text).slice(0, CODE_LEN);
+}
 
 // Phía người dùng: nhập/quét mã để xin tham gia, xem yêu cầu đã gửi, chấp nhận lời mời
 export default function JoinPanel({ initialCode = '', onJoined }: Props) {
@@ -33,6 +46,7 @@ export default function JoinPanel({ initialCode = '', onJoined }: Props) {
   const [requests, setRequests] = useState<MyJoinRequest[]>([]);
   const [invites, setInvites] = useState<MyInvite[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
 
   const loadMine = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -111,6 +125,15 @@ export default function JoinPanel({ initialCode = '', onJoined }: Props) {
 
   return (
     <div className="join-panel">
+      {scanning && (
+        <QrScanner
+          onResult={(text) => {
+            setScanning(false);
+            setCode(codeFromQr(text));
+          }}
+          onClose={() => setScanning(false)}
+        />
+      )}
       {invites.length > 0 && (
         <section className="join-section">
           <h3>Lời mời dành cho bạn</h3>
@@ -189,6 +212,9 @@ export default function JoinPanel({ initialCode = '', onJoined }: Props) {
       <section className="join-section">
         <h3>Xin tham gia bằng mã tổ chức</h3>
         <p className="join-hint">Quét mã QR của tổ chức (mở bằng điện thoại) hoặc nhập mã do quản lý cung cấp.</p>
+        <button type="button" className="btn-outline join-scan-btn" onClick={() => setScanning(true)}>
+          <ScanLine size={16} /> Quét QR bằng camera
+        </button>
         <form onSubmit={handleSend} className="join-form">
           <label>
             Mã tổ chức

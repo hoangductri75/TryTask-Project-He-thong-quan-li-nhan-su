@@ -15,3 +15,5 @@
 .join-tag--wait { background: #fef9c3; color: #854d0e; }
 .join-tag--no { background: #fee2e2; color: #991b1b; }
 .join-link { background: none; border: 0; padding: 0; color: var(--color-primary, #2563eb); cursor: pointer; text-decoration: underline; font: inherit; }
+
+.join-scan-btn { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 10px; }

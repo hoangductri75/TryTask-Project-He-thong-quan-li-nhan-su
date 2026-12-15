@@ -284,9 +284,8 @@ body {
     font-size: 16px;
   }
 
-  /* Bảng rộng cuộn ngang trong khung, không làm rộng cả trang */
-  :root .app-content table {
-    display: block;
+  /* Bảng rộng cuộn ngang trong khung chứa nó, không làm rộng cả trang */
+  :root .app-content :has(> table) {
     max-width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
@@ -338,4 +337,20 @@ body {
   dialog {
     max-width: calc(100vw - 16px);
   }
+}
+
+/* Khung nhập mã PIN: ô nhập luôn nằm gọn trong khung */
+.pin-gate {
+  box-sizing: border-box;
+  width: 100%;
+}
+.pin-gate > *,
+.pin-gate .field {
+  min-width: 0;
+}
+.pin-gate .input,
+.pin-gate input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }

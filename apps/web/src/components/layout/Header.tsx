@@ -63,11 +63,13 @@ export default function Header({ onMenuClick }: Props) {
       <NotificationBell />
 
       <div className="header-user">
-        <Avatar name={name || user?.email || '?'} url={avatarUrl} size={36} />
-        <div className="header-user-info">
-          <span className="header-email">{user?.email}</span>
-          <span className="badge">{current?.roleName ?? ''}</span>
-        </div>
+        <Link className="header-profile" to="/me" aria-label="Hồ sơ của tôi">
+          <Avatar name={name || user?.email || '?'} url={avatarUrl} size={36} />
+          <div className="header-user-info">
+            <span className="header-email">{user?.email}</span>
+            <span className="badge">{current?.roleName ?? ''}</span>
+          </div>
+        </Link>
         <button className="icon-btn" onClick={signOut} aria-label="Đăng xuất" title="Đăng xuất">
           <LogOut size={18} />
         </button>
