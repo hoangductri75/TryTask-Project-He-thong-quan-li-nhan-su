@@ -375,3 +375,6 @@ body {
   text-decoration: none;
 }
 .dash-greeting a.person-link { color: inherit; }
+
+/* Tên/ảnh người dùng bấm được: không gạch chân ở mọi trạng thái */
+a.person-link, a.person-link:hover, button.person-link, button.person-link:hover { text-decoration: none; }
