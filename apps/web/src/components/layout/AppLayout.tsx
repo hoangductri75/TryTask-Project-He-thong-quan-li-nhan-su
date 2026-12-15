@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import OrgKeyedOutlet from '../OrgKeyedOutlet';
 import { useAuth } from '../../auth/useAuth';
@@ -12,6 +12,55 @@ export default function AppLayout() {
   const { user } = useAuth();
   // Chỉ dùng cho màn hình nhỏ: thanh bên có đang bung ra không
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Điện thoại: vuốt từ mép trái sang phải thì thanh bên trượt ra, vuốt ngược lại thì thu vào
+  useEffect(() => {
+    let startX = 0;
+    let startY = 0;
+    let tracking: 'open' | 'close' | null = null;
+    const EDGE = 28;
+
+    const onStart = (e: TouchEvent) => {
+      if (window.innerWidth >= 900 || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      startX = t.clientX;
+      startY = t.clientY;
+      if (!sidebarOpen && startX <= EDGE) tracking = 'open';
+      else if (sidebarOpen) tracking = 'close';
+      else tracking = null;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!tracking) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 12) {
+        tracking = null; // đang cuộn dọc
+        return;
+      }
+      if (tracking === 'open' && dx > 50) {
+        setSidebarOpen(true);
+        tracking = null;
+      } else if (tracking === 'close' && dx < -50) {
+        setSidebarOpen(false);
+        tracking = null;
+      }
+    };
+    const onEnd = () => {
+      tracking = null;
+    };
+
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchmove', onMove, { passive: true });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    document.addEventListener('touchcancel', onEnd, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', onStart);
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('touchend', onEnd);
+      document.removeEventListener('touchcancel', onEnd);
+    };
+  }, [sidebarOpen]);
 
   const { orgs, loading } = useOrg();
   const { pathname } = useLocation();
