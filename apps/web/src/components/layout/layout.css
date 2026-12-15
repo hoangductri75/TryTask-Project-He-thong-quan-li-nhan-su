@@ -356,3 +356,31 @@
 .app-main--hero .page-header p {
   color: rgba(255, 255, 255, 0.92);
 }
+
+/*Điện thoại*/
+@media (max-width: 600px) {
+  .header {
+    gap: 4px;
+    padding: 0 8px;
+  }
+  .header .org-switcher {
+    flex: 1 1 0;      /* cho phép co lại thay vì giữ nguyên chiều rộng */
+    min-width: 0;
+  }
+  .header .org-select {
+    min-width: 0;
+    width: 100%;
+    max-width: 130px;
+    flex: 1 1 auto;
+  }
+  .header-switch {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    margin-right: 0;
+    justify-content: center;
+  }
+  .header-spacer {
+    display: none;
+  }
+}

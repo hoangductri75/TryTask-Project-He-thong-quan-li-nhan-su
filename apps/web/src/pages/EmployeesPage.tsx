@@ -7,6 +7,7 @@ import { listDepartments, listPositions } from '../api/lookups';
 import type { DepartmentOption, PositionOption } from '../api/lookups';
 import AccountModal from '../components/AccountModal';
 import Avatar from '../components/Avatar';
+import ConfirmDialog from '../components/ConfirmDialog';
 import PersonModal from '../components/PersonModal';
 import EmployeeFormModal from '../components/EmployeeFormModal';
 import SalaryModal from '../components/SalaryModal';
@@ -43,14 +44,31 @@ export default function EmployeesPage() {
   const [salaryFor, setSalaryFor] = useState<Employee | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const handleDelete = async (emp: Employee) => {
-    if (!window.confirm(`Xóa nhân viên ${emp.fullName} (${emp.employeeCode})? Thao tác này không thể hoàn tác.`)) return;
+  // Xóa nhân viên: mở hộp xác nhận giữa màn hình. Người đã nghỉ việc (xóa vĩnh viễn) phải xác nhận hai lần.
+  const [confirmDel, setConfirmDel] = useState<{ emp: Employee; step: 1 | 2 } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDelete = (emp: Employee) => setConfirmDel({ emp, step: 1 });
+
+  const runDelete = async () => {
+    if (!confirmDel) return;
+    const { emp } = confirmDel;
+    const permanent = emp.status === 'RESIGNED';
+    // Xóa vĩnh viễn: bước 1 chỉ chuyển sang bước 2
+    if (permanent && confirmDel.step === 1) {
+      setConfirmDel({ emp, step: 2 });
+      return;
+    }
+    setDeleting(true);
     try {
-      await deleteEmployee(emp.id);
+      await deleteEmployee(emp.id, permanent);
       setNotice(`Đã xóa nhân viên ${emp.fullName}.`);
       setReloadCount((c) => c + 1);
     } catch (err) {
       setNotice(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không xóa được nhân viên.');
+    } finally {
+      setDeleting(false);
+      setConfirmDel(null);
     }
   };
 
@@ -339,9 +357,9 @@ export default function EmployeesPage() {
                         </button>
                         <button
                           className="icon-btn"
-                          title="Xóa"
+                          title={emp.status === 'RESIGNED' ? 'Xóa vĩnh viễn' : 'Xóa'}
                           aria-label={`Xóa ${emp.fullName}`}
-                          onClick={() => void handleDelete(emp)}
+                          onClick={() => handleDelete(emp)}
                         >
                           <Trash2 size={16} />
                         </button>
@@ -402,6 +420,53 @@ export default function EmployeesPage() {
       )}
 
       {viewId && <PersonModal personId={viewId} onClose={() => setViewId(null)} />}
+
+      {/* ===== Hộp xác nhận xóa nhân viên (giữa màn hình) ===== */}
+      {confirmDel && confirmDel.emp.status !== 'RESIGNED' && (
+        <ConfirmDialog
+          key="del-normal"
+          title="Xóa nhân viên?"
+          danger
+          confirmText="Xóa"
+          busy={deleting}
+          onConfirm={() => void runDelete()}
+          onCancel={() => setConfirmDel(null)}
+        >
+          <p>
+            Xóa <strong>{confirmDel.emp.fullName}</strong> ({confirmDel.emp.employeeCode}). Thao tác này không thể hoàn tác.
+          </p>
+        </ConfirmDialog>
+      )}
+      {confirmDel && confirmDel.emp.status === 'RESIGNED' && confirmDel.step === 1 && (
+        <ConfirmDialog
+          key="del-perm-1"
+          title="Xóa vĩnh viễn hồ sơ?"
+          danger
+          confirmText="Tiếp tục"
+          onConfirm={() => void runDelete()}
+          onCancel={() => setConfirmDel(null)}
+        >
+          <p>
+            <strong>{confirmDel.emp.fullName}</strong> ({confirmDel.emp.employeeCode}) sẽ bị xóa cùng toàn bộ chấm công và nghỉ phép, không thể khôi phục.
+          </p>
+          <p>Phiếu lương cũ vẫn được giữ lại trong bảng lương (chỉ còn tên và mã nhân viên dạng chữ).</p>
+        </ConfirmDialog>
+      )}
+      {confirmDel && confirmDel.emp.status === 'RESIGNED' && confirmDel.step === 2 && (
+        <ConfirmDialog
+          key="del-perm-2"
+          title="Xác nhận lần cuối"
+          danger
+          confirmText="Xóa vĩnh viễn"
+          busy={deleting}
+          onConfirm={() => void runDelete()}
+          onCancel={() => setConfirmDel(null)}
+        >
+          <p>
+            Bạn chắc chắn muốn xóa vĩnh viễn <strong>{confirmDel.emp.fullName}</strong>?
+          </p>
+        </ConfirmDialog>
+      )}
 
       {/* ===== Hộp thoại cấp tài khoản ===== */}
       {accountFor && (

@@ -1,0 +1,12 @@
+.confirm-dialog { width: min(420px, calc(100vw - 32px)); margin: auto; }
+.confirm-body { padding: 24px 24px 8px; text-align: center; }
+.confirm-icon { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #e8f0ff; color: var(--color-primary); }
+.confirm-icon--danger { background: var(--color-danger-bg); color: var(--color-danger); }
+.confirm-body h2 { margin: 12px 0 8px; font-size: 18px; }
+.confirm-text { color: var(--color-text-muted); font-size: 14px; line-height: 1.5; }
+.confirm-text p { margin: 0 0 6px; }
+.confirm-actions { display: flex; justify-content: center; gap: 10px; padding: 16px 24px 22px; }
+.confirm-actions .btn-outline { min-width: 100px; }
+.confirm-btn { min-width: 120px; height: 36px; padding: 0 18px; border: 0; border-radius: var(--radius); background: var(--color-primary); color: #fff; font-size: 14px; font-weight: 500; cursor: pointer; }
+.confirm-btn--danger { background: var(--color-danger); }
+.confirm-btn:disabled { opacity: 0.6; cursor: not-allowed; }

@@ -410,7 +410,8 @@ model PayrollPeriod {
 model Payslip {
   id              String   @id @default(uuid())
   periodId        String   @map("period_id")
-  employeeId      String   @map("employee_id")
+  // Để trống khi nhân viên đã bị xóa vĩnh viễn: phiếu lương vẫn được giữ, tên và mã lưu dạng chữ bên dưới
+  employeeId      String?  @map("employee_id")
   employeeCode    String   @map("employee_code")
   employeeName    String   @map("employee_name")
   baseSalary      Int      @map("base_salary")
@@ -426,7 +427,7 @@ model Payslip {
   createdAt       DateTime @default(now()) @map("created_at")
 
   period   PayrollPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
-  employee Employee      @relation(fields: [employeeId], references: [id])
+  employee Employee?     @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   items    PayslipItem[]
   orgId    String?       @map("org_id")
   org      Organization? @relation(fields: [orgId], references: [id])

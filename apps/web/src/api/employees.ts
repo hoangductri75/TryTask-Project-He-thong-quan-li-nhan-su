@@ -85,8 +85,8 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
   });
   return data.employee;
 }
-export async function deleteEmployee(id: string): Promise<void> {
-  await apiFetch<void>(`/employees/${id}`, { method: 'DELETE' });
+export async function deleteEmployee(id: string, force = false): Promise<void> {
+  await apiFetch<void>(`/employees/${id}${force ? '?force=true' : ''}`, { method: 'DELETE' });
 }
 
 // ===== Cấp tài khoản đăng nhập =====

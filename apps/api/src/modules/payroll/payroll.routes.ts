@@ -447,7 +447,7 @@ export async function payrollRoutes(app: FastifyInstance) {
         select: { employee: { select: { userId: true } } },
       });
       const userIds = slips
-        .map((s) => s.employee.userId)
+        .map((s) => s.employee?.userId ?? null)
         .filter((id): id is string => id !== null);
       if (userIds.length > 0) {
         await prisma.notification.createMany({

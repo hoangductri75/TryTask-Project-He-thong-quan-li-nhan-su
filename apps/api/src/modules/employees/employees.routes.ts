@@ -335,10 +335,12 @@ export async function employeeRoutes(app: FastifyInstance) {
     const params = idParams.safeParse(request.params);
     if (!params.success) return reply.code(400).send({ message: 'ID khong hop le' });
     const { id } = params.data;
+    // force=true: xóa vĩnh viễn kèm toàn bộ dữ liệu liên quan (chỉ cho hồ sơ đã nghỉ việc)
+    const force = (request.query as { force?: string }).force === 'true';
 
     const emp = await prisma.employee.findFirst({
       where: { id, orgId },
-      select: { id: true, userId: true, fullName: true, employeeCode: true },
+      select: { id: true, userId: true, fullName: true, employeeCode: true, status: true },
     });
     if (!emp) return reply.code(404).send({ message: 'Khong tim thay nhan vien' });
     if (emp.userId === request.user.sub) {
@@ -363,7 +365,10 @@ export async function employeeRoutes(app: FastifyInstance) {
     if (reports > 0) {
       return reply.code(409).send({ message: 'Nhân viên này đang quản lý người khác. Hãy đổi quản lý của họ trước khi xóa.' });
     }
-    if (attendance + leaves + tasks + payslips > 0) {
+    if (force && emp.status !== 'RESIGNED') {
+      return reply.code(409).send({ message: 'Chỉ xóa vĩnh viễn được hồ sơ đã nghỉ việc. Hãy đổi trạng thái sang "Đã nghỉ việc" trước.' });
+    }
+    if (!force && attendance + leaves + tasks + payslips > 0) {
       return reply.code(409).send({
         message: 'Nhân viên đã có dữ liệu chấm công, nghỉ phép, công việc hoặc lương. Hãy đổi trạng thái sang "Đã nghỉ việc" để giữ lịch sử.',
       });
@@ -371,6 +376,14 @@ export async function employeeRoutes(app: FastifyInstance) {
 
     try {
       await prisma.$transaction([
+        ...(force
+          ? [
+              prisma.attendanceRecord.deleteMany({ where: { employeeId: id } }),
+              prisma.leaveRequest.deleteMany({ where: { employeeId: id } }),
+              // Phiếu lương được GIỮ LẠI để không đổi sổ sách: CSDL tự bỏ liên kết (employeeId = null), tên và mã nhân viên vẫn nằm trong phiếu
+              prisma.task.updateMany({ where: { assigneeId: id }, data: { assigneeId: null } }), // giữ lại công việc, bỏ người nhận
+            ]
+          : []),
         prisma.salaryProfile.deleteMany({ where: { employeeId: id } }),
         // Thu hồi quyền truy cập tổ chức này (tài khoản đăng nhập vẫn giữ nguyên)
         ...(emp.userId ? [prisma.membership.deleteMany({ where: { orgId, userId: emp.userId } })] : []),
@@ -384,7 +397,7 @@ export async function employeeRoutes(app: FastifyInstance) {
       action: 'EMPLOYEE_DELETED',
       entityType: 'Employee',
       entityId: id,
-      summary: `Xóa nhân viên ${emp.employeeCode} - ${emp.fullName}`,
+      summary: `${force ? 'Xóa vĩnh viễn' : 'Xóa'} nhân viên ${emp.employeeCode} - ${emp.fullName}`,
     });
     return reply.code(204).send();
   });
