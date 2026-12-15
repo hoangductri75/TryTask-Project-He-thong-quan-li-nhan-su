@@ -363,6 +363,36 @@ export async function leaveRoutes(app: FastifyInstance) {
     return { requests: rows.map(serialize) };
   });
 
+  // ===== Báo cáo nghỉ phép theo tháng (mọi trạng thái; cùng phạm vi với hộp thư duyệt) =====
+  app.get('/leave/report', approverGuard, async (request, reply) => {
+    const parsed = z
+      .object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() })
+      .safeParse(request.query);
+    if (!parsed.success) return reply.code(400).send(formatIssues(parsed.error));
+    const month = parsed.data.month ?? companyDateString().slice(0, 7);
+    const [y, m] = month.split('-').map(Number);
+
+    const access = orgOf(request);
+    const me = await findMyEmployee(request.user.sub, access.orgId);
+    const canAll = access.isOwner || access.permissions.has('leave.approve_all');
+    const where: Prisma.LeaveRequestWhereInput = {
+      employee: { orgId: access.orgId },
+      startDate: { gte: new Date(Date.UTC(y, m - 1, 1)), lt: new Date(Date.UTC(y, m, 1)) },
+    };
+    if (!canAll) {
+      if (!me) return reply.code(404).send({ message: MSG.noProfile });
+      where.employee = { orgId: access.orgId, managerId: me.id };
+    }
+
+    const rows = await prisma.leaveRequest.findMany({
+      where,
+      orderBy: [{ startDate: 'asc' }, { createdAt: 'asc' }],
+      take: 2000,
+      select: requestSelect,
+    });
+    return { month, requests: rows.map(serialize) };
+  });
+
   // ===== Duyệt hoặc từ chối =====
   app.post('/leave/requests/:id/decision', approverGuard, async (request, reply) => {
     const params = idParams.safeParse(request.params);

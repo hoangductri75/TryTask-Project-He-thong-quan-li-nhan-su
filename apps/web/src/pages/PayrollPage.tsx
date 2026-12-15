@@ -3,6 +3,8 @@ import type { FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { ArrowLeft, Download, Plus, X } from 'lucide-react';
 import { isAbortError } from '../api/http';
+import { getPeriodExport } from '../api/payroll';
+import ReportButtons from '../components/ReportButtons';
 import {
   createPeriod,
   downloadPeriodCsv,
@@ -154,6 +156,7 @@ function PeriodDetailView(props: {
   onBack: () => void;
   onChanged: () => void;
 }) {
+  const { current } = useOrg();
   const { periodId, canFinalize, onBack, onChanged } = props;
   const [reload, setReload] = useState(0);
   const [result, setResult] = useState<DetailLoaded | null>(null);
@@ -339,6 +342,19 @@ function PeriodDetailView(props: {
             >
               <Download size={16} aria-hidden="true" /> Tải file CSV
             </button>
+            <ReportButtons
+              disabled={busy || data.payslips.length === 0}
+              load={async () => {
+                const exp = await getPeriodExport(periodId);
+                return {
+                  title: `Bảng lương tháng ${exp.month.slice(5)}/${exp.month.slice(0, 4)}`,
+                  subtitle: current?.name,
+                  fileBase: `bang-luong-${exp.month}`,
+                  headers: exp.headers,
+                  rows: exp.rows,
+                };
+              }}
+            />
 
             {draft && (
               <span className="days-edit">

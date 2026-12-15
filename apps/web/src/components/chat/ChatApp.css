@@ -115,3 +115,15 @@
 
 .chat-head-title--link { cursor: pointer; }
 .chat-head-title--link:hover strong { text-decoration: underline; }
+
+/* Trang Tin nhắn trên điện thoại: khi bàn phím hiện, khung chat phủ đúng phần màn hình còn lại */
+@media (max-width: 899px) {
+  html.kb-open .chat-page {
+    position: fixed;
+    top: var(--vv-top, 0px);
+    left: 0;
+    right: 0;
+    height: var(--vv-h, 100dvh);
+    z-index: 40;
+  }
+}

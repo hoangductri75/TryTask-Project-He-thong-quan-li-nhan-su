@@ -6,6 +6,7 @@ import { authenticate } from '../../middlewares/auth.js';
 import { loadAccess } from '../orgs/access.js';
 import { TIERS, discountPercent, quote } from './pricing.js';
 import { accessUntilOf, subscriptionPlan } from './subscription.js';
+import { storageStatus } from '../../lib/storage-quota.js';
 
 const orgParams = z.object({ orgId: z.string().uuid() });
 const createBody = z.object({
@@ -48,6 +49,7 @@ export async function billingRoutes(app: FastifyInstance) {
     const org = await prisma.organization.findUnique({ where: { id: orgId } });
     if (!org) return reply.code(404).send({ message: 'Khong tim thay to chuc' });
     const employeeCount = await prisma.employee.count({ where: { orgId } });
+    const storage = await storageStatus(orgId);
     const payments = await prisma.paymentRequest.findMany({
       where: { orgId },
       orderBy: { createdAt: 'desc' },
@@ -78,6 +80,7 @@ export async function billingRoutes(app: FastifyInstance) {
         isDefault: org.isDefault,
       },
       employeeCount,
+      storage,
       payments,
     };
   });

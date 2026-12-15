@@ -316,12 +316,19 @@ body {
   .chat-panel {
     left: 8px;
     right: 8px;
-    bottom: 84px;
     width: auto;
     max-width: none;
-    height: auto;
-    max-height: calc(100dvh - 100px);
-    top: 8px;
+    /* Bám vào phần màn hình còn nhìn thấy (trừ chỗ bàn phím), chừa chỗ cho nút chat khi chưa gõ */
+    top: calc(var(--vv-top, 0px) + 8px);
+    bottom: auto;
+    max-height: none;
+    height: calc(var(--vv-h, 100dvh) - 16px - 76px);
+  }
+  html.kb-open .chat-panel {
+    height: calc(var(--vv-h, 100dvh) - 16px);
+  }
+  html.kb-open .chat-fab {
+    display: none;
   }
   .chat-fab {
     right: 14px;
@@ -356,3 +363,15 @@ body {
 }
 
 .dash-greeting .person-link:hover { text-decoration: none; }
+
+.report-buttons { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.report-section { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; padding: 14px 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; }
+.report-section strong { margin-right: auto; }
+
+.dash-greeting a.person-link,
+.dash-greeting a.person-link:hover,
+.header-profile,
+.header-profile:hover {
+  text-decoration: none;
+}
+.dash-greeting a.person-link { color: inherit; }

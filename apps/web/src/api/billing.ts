@@ -28,6 +28,7 @@ export type BillingInfo = {
     isDefault: boolean;
   };
   employeeCount: number;
+  storage: { used: number; limit: number };
   payments: PaymentItem[];
 };
 

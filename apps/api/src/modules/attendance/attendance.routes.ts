@@ -245,4 +245,67 @@ export async function attendanceRoutes(app: FastifyInstance) {
       };
     },
   );
+  // ===== Báo cáo chấm công tháng: mỗi nhân viên một dòng (cùng phạm vi xem với bảng theo ngày) =====
+  app.get(
+    '/attendance/report',
+    { preHandler: [authenticate, requireOrg('attendance.view_all', 'attendance.view_team', 'employees.view_all', 'employees.manage')] },
+    async (request, reply) => {
+      const parsed = monthQuery.safeParse(request.query);
+      if (!parsed.success) return reply.code(400).send(formatIssues(parsed.error));
+      const month = parsed.data.month ?? companyDateString().slice(0, 7);
+      const [y, m] = month.split('-').map(Number);
+      const from = new Date(Date.UTC(y, m - 1, 1));
+      const to = new Date(Date.UTC(y, m, 1));
+
+      const access = orgOf(request);
+      const seesAll =
+        access.isOwner ||
+        access.permissions.has('attendance.view_all') ||
+        access.permissions.has('employees.view_all') ||
+        access.permissions.has('employees.manage');
+      let teamFilter: { managerId: string } | Record<string, never> = {};
+      if (!seesAll) {
+        const mine = await findMyEmployee(request.user.sub, access.orgId);
+        if (!mine) return reply.code(403).send({ message: 'Ban khong co quyen xem muc nay' });
+        teamFilter = { managerId: mine.id };
+      }
+
+      const employees = await prisma.employee.findMany({
+        where: { orgId: access.orgId, status: 'ACTIVE', ...teamFilter },
+        orderBy: [{ employeeCode: 'asc' }],
+        take: 1000,
+        select: { id: true, employeeCode: true, fullName: true, department: { select: { name: true } } },
+      });
+      const records = await prisma.attendanceRecord.findMany({
+        where: { workDate: { gte: from, lt: to }, employee: { orgId: access.orgId, ...teamFilter } },
+        select: { employeeId: true, checkInAt: true, checkOutAt: true },
+      });
+
+      const byEmp = new Map<string, { days: number; minutes: number; open: number }>();
+      for (const r of records) {
+        const cur = byEmp.get(r.employeeId) ?? { days: 0, minutes: 0, open: 0 };
+        cur.days += 1;
+        const mins = workedMinutes(r);
+        if (mins === null) cur.open += 1;
+        else cur.minutes += mins;
+        byEmp.set(r.employeeId, cur);
+      }
+
+      return {
+        month,
+        items: employees.map((e) => {
+          const v = byEmp.get(e.id) ?? { days: 0, minutes: 0, open: 0 };
+          return {
+            employeeCode: e.employeeCode,
+            fullName: e.fullName,
+            department: e.department?.name ?? null,
+            daysWorked: v.days,
+            totalMinutes: v.minutes,
+            missingCheckout: v.open,
+          };
+        }),
+      };
+    },
+  );
+
 }

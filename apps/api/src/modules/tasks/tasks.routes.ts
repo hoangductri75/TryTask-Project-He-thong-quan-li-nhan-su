@@ -14,6 +14,7 @@ import { authenticate } from '../../middlewares/auth.js';
 import { orgOf, requireOrg } from '../orgs/access.js';
 import { UPLOAD_ROOT } from '../billing/support-files.js';
 import { storeFile } from '../chat/chat.routes.js';
+import { STORAGE_FULL_MESSAGE, hasRoomFor } from '../../lib/storage-quota.js';
 
 // ===== Các câu thông báo lỗi (giao diện sẽ đổi sang tiếng Việt có dấu) =====
 const MSG = {
@@ -676,6 +677,9 @@ export async function taskRoutes(app: FastifyInstance) {
       }
       if (data.file.truncated) return reply.code(413).send({ message: 'Tep qua lon (toi da 25MB)' });
 
+      if (!(await hasRoomFor(ctx.orgId, buffer.length))) {
+        return reply.code(413).send({ message: STORAGE_FULL_MESSAGE, code: 'STORAGE_FULL' });
+      }
       const saved = await storeFile(buffer, data.filename, TASK_DIR);
       if (!saved) {
         return reply.code(400).send({ message: 'Chi gui duoc anh, video, PDF hoac tai lieu Word, Excel, PowerPoint' });

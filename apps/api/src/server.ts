@@ -31,6 +31,7 @@ import { adminRoutes } from './modules/admin/admin.routes.js';
 import { adminDeleteRoutes } from './modules/admin/admin-delete.routes.js';
 import { adminAuditRoutes } from './modules/admin/admin-audit.routes.js';
 import { startExpiryReminders } from './modules/billing/expiry-reminder.js';
+import { startAuditRetention } from './modules/audit/audit-retention.js';
 import { orgStatusRoutes } from './modules/orgs/org-status.routes.js';
 import { billingRoutes } from './modules/billing/billing.routes.js';
 import { supportRoutes } from './modules/billing/support.routes.js';
@@ -121,6 +122,7 @@ await app.register(chatRoutes);
 await app.register(assistantRoutes); // trợ lý ảo
 
 startExpiryReminders();
+startAuditRetention();
 
 const start = async () => {
   try {

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { isAbortError } from '../api/http';
-import { decideLeave, listApprovals } from '../api/leave';
+import { decideLeave, getLeaveReport, listApprovals } from '../api/leave';
+import { useOrg } from '../org/useOrg';
+import ReportButtons from '../components/ReportButtons';
 import type { LeaveRequest, LeaveStatus } from '../api/leave';
 import { formatDate } from '../utils/format';
 import { formatRange, leaveErrorText, leaveStatusLabels, leaveTypeLabels } from '../utils/leaveLabels';
@@ -116,6 +118,46 @@ function RejectModal(props: {
   );
 }
 
+function LeaveReport() {
+  const { current } = useOrg();
+  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  return (
+    <div className="report-section">
+      <strong>Báo cáo nghỉ phép theo tháng</strong>
+      <input
+        className="input input--auto"
+        type="month"
+        aria-label="Chọn tháng"
+        value={month}
+        onChange={(e) => setMonth(e.target.value)}
+      />
+      <ReportButtons
+        disabled={!month}
+        load={async () => {
+          const data = await getLeaveReport(month);
+          return {
+            title: `Báo cáo nghỉ phép tháng ${month.slice(5)}/${month.slice(0, 4)}`,
+            subtitle: current?.name,
+            fileBase: `nghi-phep-${month}`,
+            headers: ['Mã NV', 'Họ tên', 'Phòng ban', 'Loại nghỉ', 'Từ ngày', 'Đến ngày', 'Số ngày', 'Trạng thái', 'Lý do'],
+            rows: data.requests.map((r) => [
+              r.employee.employeeCode,
+              r.employee.fullName,
+              r.employee.department ?? '',
+              leaveTypeLabels[r.type],
+              formatDate(r.startDate),
+              formatDate(r.endDate),
+              r.days,
+              leaveStatusLabels[r.status],
+              r.reason ?? '',
+            ]),
+          };
+        }}
+      />
+    </div>
+  );
+}
+
 export default function ApprovalsPage() {
   const [tab, setTab] = useState<Tab>('PENDING');
   const [reload, setReload] = useState(0);
@@ -177,6 +219,8 @@ export default function ApprovalsPage() {
         <h1>Phê duyệt</h1>
         <p>Các yêu cầu nghỉ phép đang chờ bạn xử lý</p>
       </div>
+
+      <LeaveReport />
 
       {notice && (
         <div className="toast" role="status">

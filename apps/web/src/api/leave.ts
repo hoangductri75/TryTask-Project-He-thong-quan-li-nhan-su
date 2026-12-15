@@ -76,3 +76,7 @@ export function decideLeave(id: string, decision: 'APPROVED' | 'REJECTED', note:
     body: JSON.stringify({ decision, note }),
   });
 }
+
+export function getLeaveReport(month: string) {
+  return apiFetch<{ month: string; requests: LeaveRequest[] }>(`/leave/report?month=${month}`);
+}

@@ -575,6 +575,32 @@ export async function payrollRoutes(app: FastifyInstance) {
       );
     }
 
+    if ((request.query as { format?: string } | undefined)?.format === 'json') {
+      await recordAudit(request, {
+        action: 'PAYROLL_EXPORTED',
+        entityType: 'PayrollPeriod',
+        entityId: period.id,
+        summary: `Xuất bảng lương kỳ ${period.month}`,
+      });
+      return {
+        month: period.month,
+        headers: header,
+        rows: period.payslips.map((p) => [
+          p.employeeCode,
+          p.employeeName,
+          p.baseSalary,
+          p.standardDays,
+          p.paidDays,
+          p.unpaidLeaveDays,
+          p.earnedBase,
+          p.allowancesTotal,
+          p.deductionsTotal,
+          p.grossPay,
+          p.netPay,
+        ]),
+      };
+    }
+
     await recordAudit(request, {
       action: 'PAYROLL_EXPORTED',
       entityType: 'PayrollPeriod',

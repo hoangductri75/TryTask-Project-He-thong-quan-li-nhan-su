@@ -8,6 +8,7 @@ import InfoPanel from './InfoPanel';
 import ListPane from './ListPane';
 import PickerPane from './PickerPane';
 import ThreadPane from './ThreadPane';
+import { useKeyboardViewport } from './useKeyboardViewport';
 import { useChatController } from './useChatController';
 import './ChatWidget.css';
 import './ChatApp.css';
@@ -24,6 +25,7 @@ export default function ChatApp({ variant }: { variant: 'panel' | 'page' }) {
   const [info, setInfo] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
+  useKeyboardViewport(variant === 'page' || open);
   const c = useChatController({ userId: user?.id, orgId, visible: variant === 'page' || open });
 
   // Nút Trợ lý ở thanh trên mở khung chat (hoặc trang Tin nhắn) và chọn sẵn Trợ lý

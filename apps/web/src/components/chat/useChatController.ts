@@ -29,6 +29,7 @@ export const ASSISTANT_ID = 'assistant';
 
 const errorTexts: Record<string, string> = {
   'Tep qua lon (toi da 25MB)': 'Tệp quá lớn (tối đa 25MB).',
+  'Dung luong luu tru cua to chuc da day': 'Dung lượng lưu trữ của tổ chức đã đầy. Hãy xóa bớt tệp hoặc nâng cấp gói.',
   'Chi gui duoc anh, video, PDF hoac tai lieu Word, Excel, PowerPoint':
     'Chỉ gửi được ảnh, video, PDF hoặc tài liệu Word, Excel, PowerPoint.',
   'Chi quan ly moi duoc tao nhom': 'Chỉ cấp quản lý mới tạo được nhóm.',

@@ -61,3 +61,16 @@ export function getDaily(date: string | undefined, signal?: AbortSignal) {
   const query = date ? `?date=${encodeURIComponent(date)}` : '';
   return apiFetch<DailyResponse>(`/attendance${query}`, { signal });
 }
+
+export type AttendanceReportItem = {
+  employeeCode: string;
+  fullName: string;
+  department: string | null;
+  daysWorked: number;
+  totalMinutes: number;
+  missingCheckout: number;
+};
+
+export function getAttendanceReport(month: string) {
+  return apiFetch<{ month: string; items: AttendanceReportItem[] }>(`/attendance/report?month=${month}`);
+}

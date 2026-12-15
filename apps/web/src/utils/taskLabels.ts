@@ -51,6 +51,7 @@ const serverTexts: Record<string, string> = {
   'Cong viec dang cho phe duyet, chua the thuc hien': 'Công việc đang chờ phê duyệt, chưa thể thực hiện.',
   'Moi cong viec dinh kem toi da 10 tep': 'Mỗi công việc chỉ đính kèm tối đa 10 tệp.',
   'Tep qua lon (toi da 25MB)': 'Tệp quá lớn (tối đa 25MB).',
+  'Dung luong luu tru cua to chuc da day': 'Dung lượng lưu trữ của tổ chức đã đầy. Hãy xóa bớt tệp hoặc nâng cấp gói.',
   'Chi gui duoc anh, video, PDF hoac tai lieu Word, Excel, PowerPoint': 'Chỉ đính kèm được ảnh, video, PDF hoặc tài liệu Word, Excel, PowerPoint.',
   'Ban khong co quyen xoa tep nay': 'Bạn không có quyền xóa tệp này.',
   'Cong viec da bi tu choi phe duyet': 'Công việc đã bị từ chối phê duyệt.',

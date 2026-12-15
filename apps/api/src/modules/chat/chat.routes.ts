@@ -12,6 +12,7 @@ import { formatIssues } from '../../lib/validation.js';
 import { authenticate } from '../../middlewares/auth.js';
 import { UPLOAD_ROOT, sniffMime } from '../billing/support-files.js';
 import { orgOf, requireOrg } from '../orgs/access.js';
+import { STORAGE_FULL_MESSAGE, hasRoomFor } from '../../lib/storage-quota.js';
 import { addStream, isOnline, pushTo, removeStream } from './hub.js';
 
 const CHAT_DIR = path.join(UPLOAD_ROOT, 'chat');
@@ -532,6 +533,9 @@ export async function chatRoutes(app: FastifyInstance) {
       const text =
         field && !Array.isArray(field) && field.type === 'field' ? String(field.value ?? '').trim().slice(0, 2000) : '';
 
+      if (!(await hasRoomFor(orgOf(request).orgId, buffer.length))) {
+        return reply.code(413).send({ message: STORAGE_FULL_MESSAGE, code: 'STORAGE_FULL' });
+      }
       const saved = await storeFile(buffer, data.filename);
       if (!saved) {
         return reply.code(400).send({ message: 'Chi gui duoc anh, video, PDF hoac tai lieu Word, Excel, PowerPoint' });

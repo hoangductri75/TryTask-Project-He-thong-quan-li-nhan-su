@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ApiError, isAbortError } from '../api/http';
-import { getDaily } from '../api/attendance';
+import { getAttendanceReport, getDaily } from '../api/attendance';
+import ReportButtons from '../components/ReportButtons';
+import { useOrg } from '../org/useOrg';
 import type { DailyResponse } from '../api/attendance';
 import { formatMinutes, formatTime } from '../utils/format';
 import './AttendancePage.css';
@@ -19,6 +21,44 @@ const serverTexts: Record<string, string> = {
 function errorText(err: unknown): string {
   if (err instanceof ApiError) return serverTexts[err.serverMessage ?? ''] ?? err.message;
   return 'Đã xảy ra lỗi không xác định.';
+}
+
+// ===== Báo cáo chấm công theo tháng: xuất Excel hoặc PDF =====
+function MonthlyReport() {
+  const { current } = useOrg();
+  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  return (
+    <div className="report-section">
+      <strong>Báo cáo chấm công theo tháng</strong>
+      <input
+        className="input input--auto"
+        type="month"
+        aria-label="Chọn tháng"
+        value={month}
+        onChange={(e) => setMonth(e.target.value)}
+      />
+      <ReportButtons
+        disabled={!month}
+        load={async () => {
+          const data = await getAttendanceReport(month);
+          return {
+            title: `Báo cáo chấm công tháng ${month.slice(5)}/${month.slice(0, 4)}`,
+            subtitle: current?.name,
+            fileBase: `cham-cong-${month}`,
+            headers: ['Mã NV', 'Họ tên', 'Phòng ban', 'Số ngày công', 'Tổng giờ làm', 'Số ngày chưa ra ca'],
+            rows: data.items.map((i) => [
+              i.employeeCode,
+              i.fullName,
+              i.department ?? '',
+              i.daysWorked,
+              Math.round((i.totalMinutes / 60) * 100) / 100,
+              i.missingCheckout,
+            ]),
+          };
+        }}
+      />
+    </div>
+  );
 }
 
 // ===== Bảng chấm công của nhân viên theo ngày (quản lý, nhân sự, kế toán) =====
@@ -139,6 +179,7 @@ export default function AttendanceManagePage() {
       </div>
 
       <DailySection />
+      <MonthlyReport />
     </div>
   );
 }

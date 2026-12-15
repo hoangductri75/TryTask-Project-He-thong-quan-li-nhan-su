@@ -26,6 +26,12 @@ async function fileToDataUrl(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.8);
 }
 
+function formatBytes(n: number): string {
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
 export default function BillingPage() {
   const { current, loading: orgLoading } = useOrg();
   const orgId = current?.id ?? null;
@@ -130,6 +136,7 @@ export default function BillingPage() {
         </div>
         <div className="admin-reason">
           Gói hiện tại: tối đa {info.org.maxEmployees} nhân viên. Hiện có {info.employeeCount} nhân viên.
+          Dung lượng tệp (tin nhắn và công việc): {formatBytes(info.storage.used)} / {formatBytes(info.storage.limit)}.
           Dùng thử miễn phí 3 tháng đầu, sau đó cần thanh toán để tiếp tục.
         </div>
       </div>

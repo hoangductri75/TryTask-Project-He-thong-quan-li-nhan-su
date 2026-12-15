@@ -182,3 +182,10 @@ export async function downloadPeriodCsv(id: string, month: string): Promise<void
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+// Dữ liệu bảng lương của một kỳ dạng bảng (để xuất Excel/PDF)
+export function getPeriodExport(id: string) {
+  return apiFetch<{ month: string; headers: string[]; rows: (string | number)[][] }>(
+    `/payroll/periods/${id}/export?format=json`,
+  );
+}
