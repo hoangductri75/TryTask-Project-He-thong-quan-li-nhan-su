@@ -24,6 +24,17 @@ function msg(err: unknown): string {
   return 'Đã xảy ra lỗi không xác định.';
 }
 
+type Found = { name: string; lat: number; lng: number };
+
+// Tìm địa chỉ bằng Nominatim (OpenStreetMap, miễn phí)
+async function searchPlace(q: string): Promise<Found[]> {
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=vi&q=${encodeURIComponent(q)}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('search');
+  const rows = (await res.json()) as { display_name: string; lat: string; lon: string }[];
+  return rows.map((r) => ({ name: r.display_name, lat: Number(r.lat), lng: Number(r.lon) }));
+}
+
 type Draft = { id: string | null; name: string; latitude: number; longitude: number; radiusM: number };
 
 const DEFAULT_CENTER = { latitude: 21.0285, longitude: 105.8542 }; // Hà Nội
@@ -34,6 +45,9 @@ export default function AttendanceSettingsPanel() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [searching, setSearching] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -78,6 +92,20 @@ export default function AttendanceSettingsPanel() {
       setDraft((d) => (d ? { ...d, latitude: p.lat, longitude: p.lng } : d));
     } catch {
       setError('Không lấy được vị trí hiện tại. Hãy bấm trực tiếp lên bản đồ để chọn.');
+    }
+  };
+
+  const runSearch = async () => {
+    const q = query.trim();
+    if (q.length < 3) return;
+    setSearching(true);
+    setError(null);
+    try {
+      setFound(await searchPlace(q));
+    } catch {
+      setError('Không tìm được địa chỉ lúc này. Bạn có thể bấm trực tiếp lên bản đồ để chọn.');
+    } finally {
+      setSearching(false);
     }
   };
 
@@ -181,6 +209,41 @@ export default function AttendanceSettingsPanel() {
               onChange={(e) => setDraft({ ...draft, radiusM: Math.min(1000, Math.max(20, Number(e.target.value) || 100)) })}
             />
           </label>
+          <div className="office-search">
+            <input
+              className="input"
+              placeholder="Tìm địa chỉ hoặc tên tòa nhà..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void runSearch();
+                }
+              }}
+            />
+            <button type="button" className="btn-outline" onClick={() => void runSearch()} disabled={searching}>
+              {searching ? 'Đang tìm...' : 'Tìm'}
+            </button>
+          </div>
+          {found && (
+            <ul className="office-found">
+              {found.length === 0 && <li className="office-found-empty">Không tìm thấy địa chỉ phù hợp.</li>}
+              {found.map((f, i) => (
+                <li key={i}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft((d) => (d ? { ...d, latitude: f.lat, longitude: f.lng } : d));
+                      setFound(null);
+                    }}
+                  >
+                    {f.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <OfficeMap
             lat={draft.latitude}
             lng={draft.longitude}

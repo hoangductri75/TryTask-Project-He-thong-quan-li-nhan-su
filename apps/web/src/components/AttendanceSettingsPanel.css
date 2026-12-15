@@ -8,3 +8,11 @@
 .office-editor label { display: grid; gap: 6px; font-size: 14px; font-weight: 500; }
 .office-map { height: 300px; border-radius: 10px; overflow: hidden; z-index: 0; }
 .office-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+.office-search { display: flex; gap: 8px; }
+.office-search .input { flex: 1; min-width: 0; }
+.office-found { list-style: none; margin: -4px 0 0; padding: 0; border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; background: var(--color-surface); }
+.office-found li + li { border-top: 1px solid var(--color-border); }
+.office-found button { display: block; width: 100%; padding: 10px 12px; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; }
+.office-found button:hover { background: rgba(59, 130, 246, 0.08); }
+.office-found-empty { padding: 10px 12px; color: var(--color-text-muted, #64748b); }
