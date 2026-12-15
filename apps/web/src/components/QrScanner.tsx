@@ -10,7 +10,8 @@ type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string
 // không có (iPhone/Safari) thì dùng thư viện jsqr.
 export default function QrScanner({ onResult, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ kind: 'denied' | 'none' | 'other'; text: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let stopped = false;
@@ -18,8 +19,12 @@ export default function QrScanner({ onResult, onClose }: Props) {
     let raf = 0;
 
     const run = async () => {
+      setError(null);
       if (!navigator.mediaDevices?.getUserMedia) {
-        setError('Trình duyệt này không hỗ trợ mở camera. Hãy dùng ứng dụng Camera của điện thoại để quét mã QR.');
+        setError({
+          kind: 'other',
+          text: 'Trình duyệt này không hỗ trợ mở camera. Hãy dùng ứng dụng Camera của điện thoại để quét mã QR.',
+        });
         return;
       }
       try {
@@ -27,8 +32,15 @@ export default function QrScanner({ onResult, onClose }: Props) {
           video: { facingMode: { ideal: 'environment' } },
           audio: false,
         });
-      } catch {
-        setError('Không mở được camera. Hãy cho phép trình duyệt dùng camera rồi thử lại.');
+      } catch (err) {
+        const name = err instanceof DOMException ? err.name : '';
+        if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+          setError({ kind: 'none', text: 'Thiết bị này không có camera. Hãy nhập mã tổ chức bằng tay hoặc dùng điện thoại.' });
+        } else if (name === 'NotAllowedError' || name === 'SecurityError') {
+          setError({ kind: 'denied', text: 'Trình duyệt chưa được phép dùng camera.' });
+        } else {
+          setError({ kind: 'other', text: 'Không mở được camera (có thể đang được ứng dụng khác sử dụng).' });
+        }
         return;
       }
       if (stopped) {
@@ -82,7 +94,7 @@ export default function QrScanner({ onResult, onClose }: Props) {
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [onResult]);
+  }, [onResult, attempt]);
 
   return (
     <div className="qr-scan" role="dialog" aria-modal="true" aria-label="Quét mã QR">
@@ -93,7 +105,29 @@ export default function QrScanner({ onResult, onClose }: Props) {
         </button>
       </div>
       {error ? (
-        <div className="qr-scan-error">{error}</div>
+        <div className="qr-scan-error">
+          <p>{error.text}</p>
+          {error.kind === 'denied' && (
+            <ol>
+              <li>
+                Bấm biểu tượng <strong>ổ khóa</strong> (hoặc biểu tượng camera bị gạch chéo) bên trái địa chỉ trang, ở thanh
+                địa chỉ phía trên.
+              </li>
+              <li>
+                Chọn <strong>Camera</strong> rồi đổi sang <strong>Cho phép</strong>.
+              </li>
+              <li>
+                Trên iPhone: <strong>Cài đặt</strong> → <strong>Safari</strong> → <strong>Camera</strong> → chọn{' '}
+                <strong>Cho phép</strong> (hoặc Hỏi).
+              </li>
+            </ol>
+          )}
+          {error.kind !== 'none' && (
+            <button type="button" className="btn-primary btn-primary--inline" onClick={() => setAttempt((n) => n + 1)}>
+              Thử lại
+            </button>
+          )}
+        </div>
       ) : (
         <div className="qr-scan-view">
           <video ref={videoRef} playsInline muted />
