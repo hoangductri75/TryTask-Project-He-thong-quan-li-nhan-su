@@ -223,9 +223,13 @@ useEffect(() => {
       </div>
 
       <div className="dash-greeting">
-        <Avatar name={me?.fullName ?? user?.email ?? '?'} url={me?.avatarUrl} size={64} />
+        <Link to="/me" aria-label="Hồ sơ của tôi" className="person-link">
+          <Avatar name={me?.fullName ?? user?.email ?? '?'} url={me?.avatarUrl} size={64} />
+        </Link>
         <div>
-          <div className="dash-hello">Xin chào{me ? `, ${me.fullName}` : ''}!</div>
+          <Link to="/me" className="person-link dash-hello">
+            Xin chào{me ? `, ${me.fullName}` : ''}!
+          </Link>
           <div className="dash-role">{me?.position?.title ?? current?.roleName ?? 'Chưa thuộc tổ chức'}</div>
         </div>
       </div>

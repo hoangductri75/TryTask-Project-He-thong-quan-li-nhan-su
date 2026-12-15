@@ -22,6 +22,7 @@ import {
   taskStatusLabels,
 } from '../utils/taskLabels';
 import './EmployeeFormModal.css';
+import PersonLink from './PersonLink';
 import '../pages/TasksPage.css';
 
 type Props = {
@@ -194,13 +195,13 @@ export default function TaskDetailModal({ taskId, onClose, onEdit, onChanged }: 
                 </div>
                 <div>
                   <dt>Người thực hiện</dt>
-                  <dd>{task.assignee ? task.assignee.fullName : 'Chưa giao'}</dd>
+                  <dd>{task.assignee ? <PersonLink id={task.assignee.id}>{task.assignee.fullName}</PersonLink> : 'Chưa giao'}</dd>
                 </div>
                 {task.approver && (
                   <div>
                     <dt>Người phê duyệt</dt>
                     <dd>
-                      {task.approver.fullName}{' '}
+                      <PersonLink id={task.approver.id}>{task.approver.fullName}</PersonLink>{' '}
                       <span className={`task-badge approval--${task.approvalStatus.toLowerCase()}`}>
                         {approvalLabels[task.approvalStatus]}
                       </span>

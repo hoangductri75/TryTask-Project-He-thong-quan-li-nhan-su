@@ -20,6 +20,7 @@ import { useCan } from '../org/useCan';
 import { formatVnd } from '../utils/money';
 import { formatMonth, payrollErrorText, periodStatusLabels } from '../utils/payrollLabels';
 import { todayVN } from '../utils/taskLabels';
+import PersonLink from '../components/PersonLink';
 import './PayrollPage.css';
 
 // Hiển thị giờ Việt Nam
@@ -392,7 +393,9 @@ function PeriodDetailView(props: {
                   {data.payslips.map((p) => (
                     <tr key={p.id}>
                       <td className="mono">{p.employeeCode}</td>
-                      <td className="cell-name">{p.employeeName}</td>
+                      <td className="cell-name">
+                        <PersonLink id={p.employeeId}>{p.employeeName}</PersonLink>
+                      </td>
                       <td>
                         {p.paidDays}/{p.standardDays}
                       </td>

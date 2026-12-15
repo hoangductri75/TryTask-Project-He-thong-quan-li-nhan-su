@@ -11,6 +11,7 @@ import TaskFormModal from '../components/TaskFormModal';
 import { formatDate } from '../utils/format';
 import { approvalLabels, isOverdue, priorityLabels, taskErrorText, taskStatusLabels } from '../utils/taskLabels';
 import './EmployeesPage.css';
+import PersonLink from '../components/PersonLink';
 import './TasksPage.css';
 
 type Mode = 'list' | 'board';
@@ -234,7 +235,7 @@ export default function TasksPage() {
                       Người tạo: {t.creator.name}
                       {t.approver && (
                         <>
-                          {' · '}Phê duyệt: {t.approver.fullName}{' '}
+                          {' · '}Phê duyệt: <PersonLink id={t.approver.id}>{t.approver.fullName}</PersonLink>{' '}
                           <span className={`task-badge approval--${t.approvalStatus.toLowerCase()}`}>
                             {approvalLabels[t.approvalStatus]}
                           </span>
@@ -242,7 +243,7 @@ export default function TasksPage() {
                       )}
                     </div>
                   </td>
-                  <td>{t.assignee ? t.assignee.fullName : '—'}</td>
+                  <td>{t.assignee ? <PersonLink id={t.assignee.id}>{t.assignee.fullName}</PersonLink> : '—'}</td>
                   <td className={isOverdue(t.dueDate, t.status) ? 'due-overdue' : undefined}>
                     {formatDate(t.dueDate)}
                   </td>

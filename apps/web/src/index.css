@@ -354,3 +354,5 @@ body {
   min-width: 0;
   box-sizing: border-box;
 }
+
+.dash-greeting .person-link:hover { text-decoration: none; }

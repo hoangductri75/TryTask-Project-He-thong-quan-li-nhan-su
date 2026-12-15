@@ -1,0 +1,2 @@
+.person-link { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.person-link:hover { color: var(--color-primary); text-decoration: underline; }

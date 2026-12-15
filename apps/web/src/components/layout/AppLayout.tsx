@@ -4,6 +4,7 @@ import OrgKeyedOutlet from '../OrgKeyedOutlet';
 import { useAuth } from '../../auth/useAuth';
 import { useOrg } from '../../org/useOrg';
 import OrgGate from '../OrgGate';
+import PersonModalHost from '../PersonModalHost';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import './layout.css';
@@ -82,6 +83,7 @@ export default function AppLayout() {
           </OrgGate>
         </main>
       </div>
+      <PersonModalHost />
     </div>
   );
 }

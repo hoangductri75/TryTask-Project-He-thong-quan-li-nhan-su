@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import type { Task, TaskStatus } from '../api/tasks';
 import { formatDate } from '../utils/format';
 import { isOverdue, priorityLabels, taskStatusLabels } from '../utils/taskLabels';
+import PersonLink from './PersonLink';
 import './TaskBoard.css';
 
 type Props = {
@@ -96,7 +97,7 @@ export default function TaskBoard({ tasks, disabled, onOpen, onMove }: Props) {
                   )}
                 </div>
 
-                <div className="cell-sub">{t.assignee ? t.assignee.fullName : 'Chưa giao'}</div>
+                <div className="cell-sub">{t.assignee ? <PersonLink id={t.assignee.id}>{t.assignee.fullName}</PersonLink> : 'Chưa giao'}</div>
 
               </article>
             ))}

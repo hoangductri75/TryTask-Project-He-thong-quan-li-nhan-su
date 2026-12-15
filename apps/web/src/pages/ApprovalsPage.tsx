@@ -7,6 +7,7 @@ import type { LeaveRequest, LeaveStatus } from '../api/leave';
 import { formatDate } from '../utils/format';
 import { formatRange, leaveErrorText, leaveStatusLabels, leaveTypeLabels } from '../utils/leaveLabels';
 import '../components/EmployeeFormModal.css';
+import PersonLink from '../components/PersonLink';
 import './LeavePage.css';
 
 type Tab = Extract<LeaveStatus, 'PENDING' | 'APPROVED' | 'REJECTED'>;
@@ -81,7 +82,10 @@ function RejectModal(props: {
           )}
 
           <p>
-            <strong>{request.employee.fullName}</strong> · {leaveTypeLabels[request.type]} ·{' '}
+            <PersonLink id={request.employee.id}>
+              <strong>{request.employee.fullName}</strong>
+            </PersonLink>{' '}
+            · {leaveTypeLabels[request.type]} ·{' '}
             {formatRange(request.startDate, request.endDate)} ({request.days} ngày)
           </p>
 

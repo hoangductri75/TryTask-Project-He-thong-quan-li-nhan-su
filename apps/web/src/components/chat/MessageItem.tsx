@@ -3,6 +3,7 @@ import { Copy, FileText, MoreHorizontal, Pencil, Pin, Reply, Trash2 } from 'luci
 import { apiDownload } from '../../api/http';
 import { EMOJIS } from '../../api/chat';
 import type { ChatMessage } from '../../api/chat';
+import PersonLink from '../PersonLink';
 import ConfirmDialog from '../ConfirmDialog';
 
 export function timeText(iso: string) {
@@ -140,7 +141,9 @@ export default function MessageItem({ m, mine, isGroup, canModerate, onReply, on
 
   return (
     <div className={`chat-msg ${mine ? 'chat-msg--mine' : ''}`} id={`msg-${m.id}`} ref={rootRef}>
-      {!mine && isGroup && <small className="chat-sender">{m.senderName ?? ''}</small>}
+      {!mine && isGroup && <small className="chat-sender">
+          <PersonLink id={m.senderId}>{m.senderName ?? ''}</PersonLink>
+        </small>}
       <div className="chat-bubble-row">
         <div className="chat-bubble">
           {m.pinned && (

@@ -6,6 +6,7 @@ import { useOrg } from '../../org/useOrg';
 import Avatar from '../Avatar';
 import ConfirmDialog from '../ConfirmDialog';
 import { FileView, timeText } from './MessageItem';
+import PersonLink from '../PersonLink';
 import type { useChatController } from './useChatController';
 
 type Controller = ReturnType<typeof useChatController>;
@@ -107,8 +108,10 @@ export default function InfoPanel({ c, onClose }: { c: Controller; onClose: () =
               </div>
               {conv.members.map((m) => (
                 <div key={m.userId} className="chat-member">
-                  <Avatar name={m.name} url={m.avatarUrl} size={28} />
-                  <span>{m.name}</span>
+                  <PersonLink id={m.userId}>
+                    <Avatar name={m.name} url={m.avatarUrl} size={28} />
+                    <span>{m.name}</span>
+                  </PersonLink>
                   {m.userId === conv.createdById && <small>Trưởng nhóm</small>}
                   {canManage && m.userId !== conv.createdById && (
                     <button
