@@ -1,0 +1,464 @@
+[
+ {
+  "file": "apps/api/src/lib/prisma.ts",
+  "sym": "export const prisma",
+  "code": "export const prisma = new PrismaClient({ adapter });",
+  "lines": 1,
+  "start": 14
+ },
+ {
+  "file": "apps/api/src/lib/audit.ts",
+  "sym": "export async function recordAudit",
+  "code": "export async function recordAudit(request: FastifyRequest, entry: AuditEntry): Promise<void> {\n  try {\n    // Người thực hiện: ưu tiên giá trị truyền vào, nếu không thì lấy từ token đã xác thực\n    const actorUserId = entry.actorUserId ?? request.user?.sub ?? null;\n\n    let orgId: string | null = null;\n    if (entry.orgId !== undefined) {\n      orgId = entry.orgId; // truyền tường minh (kể cả null cho nhật ký cấp hệ thống)\n    } else {\n      try {\n        orgId = orgOf(request)?.orgId ?? null;\n      } catch {\n        orgId = null; // route không gắn với tổ chức nào\n      }\n    }\n\n    let actorEmail = entry.actorEmail ?? null;\n    if (!actorEmail && actorUserId) {\n      const user = await prisma.user.findUnique({\n        where: { id: actorUserId },\n        select: { email: true },\n      });\n      actorEmail = user?.email ?? null;\n    }\n\n    await prisma.auditLog.create({\n      data: {\n        action: entry.action,\n        actorUserId,\n        actorEmail: actorEmail ? actorEmail.slice(0, 254) : null,\n        entityType: entry.entityType ?? null,\n        entityId: entry.entityId ?? null,\n        summary: entry.summary ? entry.summary.slice(0, 500) : null,\n        ip: request.ip,\n        orgId,\n      },\n    });\n  } catch (err) {\n    request.log.error({ err }, 'Khong ghi duoc nhat ky thao tac');\n  }\n}",
+  "lines": 41,
+  "start": 16
+ },
+ {
+  "file": "apps/api/src/lib/secret-box.ts",
+  "sym": "export function encryptText",
+  "code": "export function encryptText(plain: string): string {\n  const iv = randomBytes(12);\n  const cipher = createCipheriv('aes-256-gcm', KEY, iv);\n  const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);\n  return [iv, cipher.getAuthTag(), enc].map((b) => b.toString('base64')).join('.');\n}",
+  "lines": 6,
+  "start": 7
+ },
+ {
+  "file": "apps/api/src/lib/secret-box.ts",
+  "sym": "export function decryptText",
+  "code": "export function decryptText(stored: string): string | null {\n  try {\n    const [iv, tag, enc] = stored.split('.').map((p) => Buffer.from(p, 'base64'));\n    if (!iv || !tag || !enc) return null;\n    const decipher = createDecipheriv('aes-256-gcm', KEY, iv);\n    decipher.setAuthTag(tag);\n    return Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');\n  } catch {\n    return null;\n  }\n}",
+  "lines": 11,
+  "start": 14
+ },
+ {
+  "file": "apps/api/src/lib/validation.ts",
+  "sym": "export function formatIssues",
+  "code": "export function formatIssues(error: ZodError) {\n  return {\n    message: 'Dữ liệu không hợp lệ',\n    issues: error.issues.map((issue) => ({\n      field: issue.path.join('.'),\n      message: issue.message,\n    })),\n  };\n}",
+  "lines": 9,
+  "start": 4
+ },
+ {
+  "file": "apps/api/src/lib/mailer.ts",
+  "sym": "export async function sendMail",
+  "code": "export async function sendMail(mail: Mail): Promise<void> {\n  const smtp = getTransporter();\n\n  if (smtp) {\n    await smtp.sendMail({\n      from: env.MAIL_FROM ?? defaultFrom(),\n      to: mail.to,\n      subject: mail.subject,\n      text: mail.text,\n    });\n    return;\n  }\n\n  // Chưa cấu hình SMTP:\n  // - môi trường thật: TỪ CHỐI, để liên kết xác minh không bao giờ bị in vào log\n  if (env.NODE_ENV === 'production') {\n    throw new Error('Chua cau hinh dich vu gui email (SMTP) cho moi truong production');\n  }\n\n  // - môi trường phát triển: in thư ra terminal thay vì gửi thật\n  console.log(\n    [\n      '',\n      '========== EMAIL (chỉ hiện ở môi trường phát triển) ==========',\n      `Đến: ${mail.to}`,\n      `Tiêu đề: ${mail.subject}`,\n      '',\n      mail.text,\n      '==============================================================',\n      '',\n    ].join('\\n'),\n  );\n}",
+  "lines": 33,
+  "start": 30
+ },
+ {
+  "file": "apps/api/src/lib/storage-quota.ts",
+  "sym": "export function storageLimitBytes",
+  "code": "export function storageLimitBytes(maxEmployees: number): number {\n  const tier = GB_BY_TIER.find((t) => maxEmployees <= t.maxEmployees) ?? GB_BY_TIER[GB_BY_TIER.length - 1];\n  return tier.gb * GB;\n}",
+  "lines": 4,
+  "start": 16
+ },
+ {
+  "file": "apps/api/src/lib/storage-quota.ts",
+  "sym": "export async function orgStorageUsed",
+  "code": "export async function orgStorageUsed(orgId: string): Promise<number> {\n  const [chat, tasks, photos] = await Promise.all([\n    prisma.chatMessage.aggregate({\n      _sum: { fileSize: true },\n      where: { conversation: { orgId }, filePath: { not: null } },\n    }),\n    prisma.taskAttachment.aggregate({ _sum: { fileSize: true }, where: { task: { orgId } } }),\n    prisma.attendancePhoto.aggregate({ _sum: { fileSize: true }, where: { orgId } }),\n  ]);\n  return (chat._sum.fileSize ?? 0) + (tasks._sum.fileSize ?? 0) + (photos._sum.fileSize ?? 0);\n}",
+  "lines": 11,
+  "start": 22
+ },
+ {
+  "file": "apps/api/src/lib/storage-quota.ts",
+  "sym": "export async function hasRoomFor",
+  "code": "export async function hasRoomFor(orgId: string, incomingBytes: number): Promise<boolean> {\n  const { used, limit } = await storageStatus(orgId);\n  return used + incomingBytes <= limit;\n}",
+  "lines": 4,
+  "start": 42
+ },
+ {
+  "file": "apps/api/src/modules/auth/refresh-token.ts",
+  "sym": "export async function issueRefreshToken",
+  "code": "export async function issueRefreshToken(userId: string): Promise<string> {\n  const token = randomBytes(48).toString('base64url');\n  await prisma.refreshToken.create({\n    data: {\n      tokenHash: hashToken(token),\n      userId,\n      expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000),\n    },\n  });\n  return token;\n}",
+  "lines": 11,
+  "start": 16
+ },
+ {
+  "file": "apps/api/src/modules/auth/refresh-token.ts",
+  "sym": "export async function rotateRefreshToken",
+  "code": "export async function rotateRefreshToken(token: string): Promise<RotateResult> {\n  const record = await prisma.refreshToken.findUnique({\n    where: { tokenHash: hashToken(token) },\n  });\n  if (!record) return null;\n\n  // Token đã bị thu hồi mà vẫn có người dùng lại\n  if (record.revokedAt) {\n    const msSinceRevoked = Date.now() - record.revokedAt.getTime();\n    if (msSinceRevoked > REUSE_GRACE_MS) {\n      // Nghi bị đánh cắp: thu hồi TOÀN BỘ phiên của người này, bắt đăng nhập lại\n      await prisma.refreshToken.updateMany({\n        where: { userId: record.userId, revokedAt: null },\n        data: { revokedAt: new Date() },\n      });\n    }\n    return null;\n  }\n\n  if (record.expiresAt <= new Date()) return null;\n\n  // Thu hồi token cũ. Điều kiện revokedAt: null đảm bảo nếu hai request cùng lúc thì chỉ một cái thắng.\n  const claimed = await prisma.refreshToken.updateMany({\n    where: { id: record.id, revokedAt: null },\n    data: { revokedAt: new Date() },\n  });\n  if (claimed.count !== 1) return null;\n\n  const newToken = await issueRefreshToken(record.userId);\n  return { userId: record.userId, newToken };\n}",
+  "lines": 31,
+  "start": 31
+ },
+ {
+  "file": "apps/api/src/modules/auth/link-profile.ts",
+  "sym": "export async function ensureMembership",
+  "code": "export async function ensureMembership(userId: string, orgId: string, roleId?: string): Promise<void> {\n  const existing = await prisma.membership.findUnique({\n    where: { orgId_userId: { orgId, userId } },\n    select: { id: true },\n  });\n  if (existing) return;\n\n  let finalRoleId = roleId;\n  if (!finalRoleId) {\n    const role = await prisma.orgRole.findUnique({\n      where: { orgId_name: { orgId, name: templateNameForLegacyRole('EMPLOYEE') } },\n      select: { id: true },\n    });\n    finalRoleId = role?.id;\n  }\n  if (!finalRoleId) return;\n\n  try {\n    await prisma.membership.create({ data: { orgId, userId, roleId: finalRoleId } });\n  } catch {\n    // Hai yêu cầu cùng lúc: bên kia đã tạo xong\n  }\n}",
+  "lines": 23,
+  "start": 17
+ },
+ {
+  "file": "apps/api/src/modules/auth/link-profile.ts",
+  "sym": "export async function tryLinkProfileByEmail",
+  "code": "export async function tryLinkProfileByEmail(user: LinkableUser): Promise<boolean> {\n  if (!isTrustedEmail(user)) return false;\n\n  const candidates = await prisma.employee.findMany({\n    where: {\n      email: { equals: user.email, mode: 'insensitive' },\n      userId: null,\n      status: { not: 'RESIGNED' },\n    },\n    select: { id: true, orgId: true },\n  });\n\n  let linked = false;\n  for (const candidate of candidates) {\n    if (await attachUserToEmployee(user.id, candidate)) linked = true;\n  }\n  return linked;\n}",
+  "lines": 18,
+  "start": 65
+ },
+ {
+  "file": "apps/api/src/modules/auth/register.routes.ts",
+  "sym": "async function createEmailToken",
+  "code": "async function createEmailToken(\n  userId: string,\n  type: EmailTokenKind,\n  ttlMs: number,\n): Promise<string> {\n  await prisma.emailToken.updateMany({\n    where: { userId, type, usedAt: null },\n    data: { usedAt: new Date() },\n  });\n\n  const token = randomBytes(32).toString('base64url');\n  await prisma.emailToken.create({\n    data: {\n      userId,\n      type,\n      tokenHash: hashToken(token),\n      expiresAt: new Date(Date.now() + ttlMs),\n    },\n  });\n  return token;\n}",
+  "lines": 21,
+  "start": 49
+ },
+ {
+  "file": "apps/api/src/modules/auth/register.routes.ts",
+  "sym": "async function consumeEmailToken",
+  "code": "async function consumeEmailToken(token: string, type: EmailTokenKind): Promise<string | null> {\n  const record = await prisma.emailToken.findUnique({\n    where: { tokenHash: hashToken(token) },\n    select: { id: true, userId: true, type: true, expiresAt: true, usedAt: true },\n  });\n  if (!record || record.type !== type || record.usedAt || record.expiresAt <= new Date()) {\n    return null;\n  }\n\n  // Điều kiện usedAt: null bảo đảm nếu bấm hai lần cùng lúc thì chỉ một lần thành công\n  const claimed = await prisma.emailToken.updateMany({\n    where: { id: record.id, usedAt: null },\n    data: { usedAt: new Date() },\n  });\n  return claimed.count === 1 ? record.userId : null;\n}",
+  "lines": 16,
+  "start": 72
+ },
+ {
+  "file": "apps/api/src/modules/orgs/access.ts",
+  "sym": "export async function loadAccess",
+  "code": "export async function loadAccess(userId: string, orgId: string): Promise<OrgAccess | null> {\n  const membership = await prisma.membership.findUnique({\n    where: { orgId_userId: { orgId, userId } },\n    select: { role: { select: { id: true, name: true, isOwner: true, permissions: true } } },\n  });\n  return membership ? buildAccess(orgId, membership.role) : null;\n}",
+  "lines": 7,
+  "start": 28
+ },
+ {
+  "file": "apps/api/src/modules/orgs/access.ts",
+  "sym": "export function covers",
+  "code": "export function covers(access: OrgAccess, permissions: readonly string[]): boolean {\n  return permissions.filter(isPermissionKey).every((p) => access.permissions.has(p));\n}",
+  "lines": 3,
+  "start": 54
+ },
+ {
+  "file": "apps/api/src/modules/orgs/access.ts",
+  "sym": "export function requireOrg",
+  "code": "export function requireOrg(...permissions: PermissionKey[]) {\n  return async (request: FastifyRequest, reply: FastifyReply) => {\n    const header = request.headers['x-org-id'];\n    const raw = Array.isArray(header) ? header[0] : header;\n\n    let access: OrgAccess | null;\n    if (raw) {\n      if (!UUID_RE.test(raw)) {\n        return reply.code(400).send({ message: 'Ma to chuc khong hop le' });\n      }\n      access = await loadAccess(request.user.sub, raw);\n      // Không phải thành viên: 404, không lộ tổ chức có tồn tại hay không\n      if (!access) return reply.code(404).send({ message: 'Khong tim thay to chuc' });\n    } else {\n      access = await loadDefaultAccess(request.user.sub);\n      if (!access) return reply.code(403).send({ message: 'Ban chua thuoc to chuc nao' });\n    }\n\n    if (permissions.length > 0 && !permissions.some((p) => access.permissions.has(p))) {\n      return reply.code(403).send({ message: 'Ban khong co quyen thuc hien thao tac nay' });\n    }\n    const sus = await suspendedInfo(access.orgId);\n    if (sus) return reply.code(403).send(suspendedBody(sus));\n    request.org = access;\n  };\n}",
+  "lines": 26,
+  "start": 110
+ },
+ {
+  "file": "apps/api/src/modules/orgs/permissions.ts",
+  "sym": "export function isPermissionKey",
+  "code": "export function isPermissionKey(value: string): value is PermissionKey {\n  return (PERMISSION_KEYS as readonly string[]).includes(value);\n}",
+  "lines": 3,
+  "start": 44
+ },
+ {
+  "file": "apps/api/src/modules/orgs/provision.ts",
+  "sym": "export async function createOrgWithTemplates",
+  "code": "export async function createOrgWithTemplates(input: {\n  name: string;\n  isDefault?: boolean;\n  ownerUserId?: string;\n  ownerName?: string;\n}) {\n  return prisma.$transaction(async (tx) => {\n    const org = await tx.organization.create({\n      data: { name: input.name, isDefault: input.isDefault ?? false },\n      select: { id: true, name: true, isDefault: true },\n    });\n\n    const roleIds = new Map<string, string>();\n    for (const template of ROLE_TEMPLATES) {\n      const role = await tx.orgRole.create({\n        data: {\n          orgId: org.id,\n          name: template.name,\n          description: template.description,\n          permissions: template.permissions,\n          isOwner: template.isOwner ?? false,\n        },\n        select: { id: true },\n      });\n      roleIds.set(template.name, role.id);\n    }\n\n    if (input.ownerUserId) {\n      const ownerRoleId = roleIds.get(OWNER_ROLE_NAME);\n      if (!ownerRoleId) throw new Error('Thieu mau vai tro chu so huu');\n      await tx.membership.create({\n        data: { orgId: org.id, userId: input.ownerUserId, roleId: ownerRoleId },\n      });\n\n      // Hiện mỗi tài khoản chỉ gắn được một hồ sơ nhân viên: đã có thì bỏ qua\n      const owner = await tx.user.findUnique({\n        where: { id: input.ownerUserId },\n        select: { email: true },\n      });\n      if (owner) {\n        await tx.employee.create({\n          data: {\n            orgId: org.id,\n            employeeCode: 'NV0001',\n            fullName: input.ownerName?.trim() || owner.email.split('@')[0],\n            email: owner.email,\n            hireDate: new Date(),\n            userId: input.ownerUserId,\n          },\n        });\n      }\n    }\n\n    return org;\n  });\n}",
+  "lines": 56,
+  "start": 6
+ },
+ {
+  "file": "apps/api/src/modules/orgs/join.routes.ts",
+  "sym": "function genCode",
+  "code": "function genCode(): string {\n  let s = '';\n  for (let i = 0; i < 10; i++) s += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];\n  return s;\n}",
+  "lines": 5,
+  "start": 44
+ },
+ {
+  "file": "apps/api/src/modules/orgs/join.routes.ts",
+  "sym": "async function admit",
+  "code": "async function admit(p: {\n  requestId: string;\n  orgId: string;\n  userId: string;\n  email: string;\n  fullName: string | null;\n  roleId: string;\n  decidedById: string | null;\n}): Promise<void> {\n  const quota = await quotaError(p.orgId);\n  if (quota) throw new JoinError(409, quota);\n\n  await prisma.$transaction(async (tx) => {\n    const member = await tx.membership.findUnique({\n      where: { orgId_userId: { orgId: p.orgId, userId: p.userId } },\n      select: { id: true },\n    });\n    if (!member) {\n      await tx.membership.create({ data: { orgId: p.orgId, userId: p.userId, roleId: p.roleId } });\n    }\n\n    const existing = await tx.employee.findFirst({\n      where: { orgId: p.orgId, OR: [{ userId: p.userId }, { email: { equals: p.email, mode: 'insensitive' } }] },\n      select: { id: true, userId: true },\n    });\n    if (existing) {\n      if (existing.userId && existing.userId !== p.userId) {\n        throw new JoinError(409, 'Email này đã gắn với hồ sơ nhân viên của tài khoản khác trong tổ chức.');\n      }\n      if (!existing.userId) {\n        await tx.employee.update({ where: { id: existing.id }, data: { userId: p.userId } });\n      }\n    } else {\n      const codes = await tx.employee.findMany({ where: { orgId: p.orgId }, select: { employeeCode: true } });\n      let max = 0;\n      for (const c of codes) {\n        const m = /^NV(\\d+)$/.exec(c.employeeCode);\n        if (m) max = Math.max(max, Number(m[1]));\n      }\n      await tx.employee.create({\n        data: {\n          orgId: p.orgId,\n          employeeCode: `NV${String(max + 1).padStart(4, '0')}`,\n          fullName: p.fullName?.trim() || p.email.split('@')[0],\n          email: p.email,\n          hireDate: new Date(),\n          userId: p.userId,\n        },\n      });\n    }\n\n    await tx.joinRequest.update({\n      where: { id: p.requestId },\n      data: { status: 'APPROVED', decidedAt: new Date(), decidedById: p.decidedById, roleId: p.roleId, userId: p.userId },\n    });\n  });\n}",
+  "lines": 57,
+  "start": 96
+ },
+ {
+  "file": "apps/api/src/modules/attendance/attendance-rules.ts",
+  "sym": "export function distanceM",
+  "code": "export function distanceM(aLat: number, aLng: number, bLat: number, bLng: number): number {\n  const R = 6371000;\n  const rad = (d: number) => (d * Math.PI) / 180;\n  const dLat = rad(bLat - aLat);\n  const dLng = rad(bLng - aLng);\n  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLng / 2) ** 2;\n  return 2 * R * Math.asin(Math.sqrt(h));\n}",
+  "lines": 8,
+  "start": 45
+ },
+ {
+  "file": "apps/api/src/modules/attendance/attendance-rules.ts",
+  "sym": "export async function evaluateProof",
+  "code": "export async function evaluateProof(orgId: string, proof: Proof): Promise<ProofResult> {\n  const settings = await loadSettings(orgId);\n  const lat = proof?.lat ?? null;\n  const lng = proof?.lng ?? null;\n  const accuracy = proof?.accuracy ?? null;\n\n  let photo: Buffer | null = null;\n  if (proof?.photo) {\n    photo = Buffer.from(proof.photo.slice('data:image/jpeg;base64,'.length), 'base64');\n    // JPEG thật phải bắt đầu bằng FF D8 FF\n    if (photo.length < 1000 || photo[0] !== 0xff || photo[1] !== 0xd8 || photo[2] !== 0xff) {\n      return { ok: false, message: MSG.badPhoto };\n    }\n  }\n  if (settings.requirePhoto && !photo) return { ok: false, message: MSG.needPhoto };\n\n  let place: string | null = null;\n  if (settings.requireLocation) {\n    const offices = await prisma.officeLocation.findMany({ where: { orgId } });\n    if (offices.length > 0) {\n      if (lat === null || lng === null) return { ok: false, message: MSG.needLocation };\n      if (accuracy !== null && accuracy > MAX_ACCURACY_M) return { ok: false, message: MSG.weakGps };\n      let best: { name: string; d: number; radius: number } | null = null;\n      for (const o of offices) {\n        const d = distanceM(lat, lng, o.latitude, o.longitude);\n        if (!best || d < best.d) best = { name: o.name, d, radius: o.radiusM };\n      }\n      if (!best || best.d > best.radius) return { ok: false, message: MSG.outOfRange };\n      place = best.name;\n    }\n  } else if (lat !== null && lng !== null) {\n    // Không bắt buộc vị trí nhưng có gửi lên thì vẫn ghi tên văn phòng gần nhất nếu trong bán kính\n    const offices = await prisma.officeLocation.findMany({ where: { orgId } });\n    for (const o of offices) {\n      if (distanceM(lat, lng, o.latitude, o.longitude) <= o.radiusM) {\n        place = o.name;\n        break;\n      }\n    }\n  }\n\n  return { ok: true, lat, lng, accuracy, place, photo };\n}",
+  "lines": 43,
+  "start": 59
+ },
+ {
+  "file": "apps/api/src/modules/attendance/attendance-rules.ts",
+  "sym": "export async function isWfhOn",
+  "code": "export async function isWfhOn(employeeId: string, date: Date): Promise<boolean> {\n  const n = await prisma.wfhRequest.count({\n    where: { employeeId, status: 'APPROVED', startDate: { lte: date }, endDate: { gte: date } },\n  });\n  return n > 0;\n}",
+  "lines": 6,
+  "start": 132
+ },
+ {
+  "file": "apps/api/src/modules/attendance/attendance.routes.ts",
+  "sym": "app.post(\n    '/attendance/check-in'",
+  "code": "  app.post(\n    '/attendance/check-in',\n    { preHandler: [authenticate, requireOrg()], bodyLimit: 1_500_000 },\n    async (request, reply) => {\n    const me = await findMyEmployee(request.user.sub, orgOf(request).orgId);\n    if (!me) {\n      return reply.code(404).send({ message: 'Tai khoan chua lien ket ho so nhan vien' });\n    }\n    if (me.status !== 'ACTIVE') {\n      return reply.code(403).send({ message: 'Nhan vien khong o trang thai lam viec' });\n    }\n\n    const body = proofSchema.safeParse(request.body);\n    if (!body.success) return reply.code(400).send({ message: 'Du lieu cham cong khong hop le' });\n    const proof = await evaluateProof(orgOf(request).orgId, body.data);\n    if (!proof.ok) return reply.code(400).send({ message: proof.message });\n\n    // Giờ lấy từ MÁY CHỦ, không tin giờ của trình duyệt\n    const now = new Date();\n    try {\n      const record = await prisma.attendanceRecord.create({\n        data: {\n          employeeId: me.id,\n          workDate: toDateOnlyUtc(companyDateString(now)),\n          checkInAt: now,\n          orgId: orgOf(request).orgId,\n          checkInLat: proof.lat,\n          checkInLng: proof.lng,\n          checkInAccuracy: proof.accuracy,\n          checkInPlace: proof.place,\n        },\n        select: recordSelect,\n      });\n      if (proof.photo) await savePhoto(orgOf(request).orgId, record.id, 'IN', proof.photo);\n      const full = await prisma.attendanceRecord.findUnique({ where: { id: record.id }, select: recordSelect });\n      return reply.code(201).send({ record: serializeRecord(full ?? record) });\n    } catch (err) {\n      // Đã có bản ghi hôm nay (bấm hai lần, hoặc hai request cùng lúc)\n      if (isUniqueViolation(err)) {\n        return reply.code(409).send({ message: 'Ban da vao ca hom nay' });\n      }\n      throw err;\n    }\n  },\n  );",
+  "lines": 45,
+  "start": 118
+ },
+ {
+  "file": "apps/api/src/modules/attendance/photo-retention.ts",
+  "sym": "async function runOnce",
+  "code": "async function runOnce(): Promise<void> {\n  const cutoff = new Date(Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000);\n  try {\n    for (;;) {\n      const old = await prisma.attendancePhoto.findMany({\n        where: { createdAt: { lt: cutoff } },\n        take: 500,\n        select: { id: true, filePath: true },\n      });\n      if (old.length === 0) break;\n      for (const p of old) await rm(path.join(PHOTO_DIR, path.basename(p.filePath)), { force: true }).catch(() => undefined);\n      await prisma.attendancePhoto.deleteMany({ where: { id: { in: old.map((p) => p.id) } } });\n      if (old.length < 500) break;\n    }\n  } catch (err) {\n    console.error('Loi don anh cham cong cu:', err instanceof Error ? err.message : err);\n  }\n}",
+  "lines": 18,
+  "start": 9
+ },
+ {
+  "file": "apps/api/src/modules/leave/leave.routes.ts",
+  "sym": "app.post('/leave/requests',",
+  "code": "  app.post('/leave/requests', { preHandler: [authenticate, requireOrg()] }, async (request, reply) => {\n    const parsed = createSchema.safeParse(request.body);\n    if (!parsed.success) {\n      return reply.code(400).send(formatIssues(parsed.error));\n    }\n    const { type, reason } = parsed.data;\n\n    const me = await findMyEmployee(request.user.sub, orgOf(request).orgId);\n    if (!me) {\n      return reply.code(404).send({ message: MSG.noProfile });\n    }\n    if (me.status !== 'ACTIVE') {\n      return reply.code(403).send({ message: MSG.notActive });\n    }\n\n    const start = toDateOnlyUtc(parsed.data.startDate);\n    const end = toDateOnlyUtc(parsed.data.endDate);\n\n    if (end.getTime() < start.getTime()) {\n      return reply.code(400).send({ message: MSG.endBeforeStart });\n    }\n    const rangeDays = Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1;\n    if (rangeDays > MAX_RANGE_DAYS) {\n      return reply.code(400).send({ message: MSG.tooLong });\n    }\n\n    // Ngày bắt đầu không được ở quá khứ (riêng nghỉ ốm được lùi tối đa 7 ngày)\n    const today = toDateOnlyUtc(companyDateString());\n    const earliest =\n      type === 'SICK' ? new Date(today.getTime() - SICK_BACKDATE_DAYS * DAY_MS) : today;\n    if (start.getTime() < earliest.getTime()) {\n      return reply\n        .code(400)\n        .send({ message: type === 'SICK' ? MSG.sickBackdate : MSG.pastDate });\n    }\n\n    // Số ngày tính ở Backend, không tin con số từ trình duyệt\n    const salary = await prisma.salaryProfile.findUnique({\n      where: { employeeId: me.id },\n      select: { workSaturday: true },\n    });\n    const days = countWeekdays(start, end, salary?.workSaturday ?? false);\n    if (days === 0) {\n      return reply.code(400).send({ message: MSG.noWorkingDay });\n    }\n\n    // Không trùng với yêu cầu khác đang chờ hoặc đã duyệt\n    const overlap = await prisma.leaveRequest.findFirst({\n      where: {\n        employeeId: me.id,\n        status: { in: ['PENDING', 'APPROVED'] },\n        startDate: { lte: end },\n        endDate: { gte: start },\n      },\n      select: { id: true },\n    });\n    if (overlap) {\n      return reply.code(409).send({ message: MSG.overlap });\n    }\n\n    // Phép năm: không được xin quá số ngày còn lại\n    if (type === 'ANNUAL') {\n      const balance = await annualBalance(me.id, start.getUTCFullYear());\n      if (days > balance.remaining) {\n        return reply.code(400).send({ message: MSG.notEnough });\n      }\n    }\n\n    const created = await prisma.leaveRequest.create({\n      data: {\n        employeeId: me.id,\n        type,\n        startDate: start,\n        endDate: end,\n        days,\n        reason: reason && reason.length > 0 ? reason : null,\n        // Chủ sở hữu là cấp cao nhất, không có ai duyệt: đơn được ghi nhận ngay\n        ...(orgOf(request).isOwner\n          ? {\n              status: 'APPROVED' as const,\n              decidedByUserId: request.user.sub,\n              decidedAt: new Date(),\n              decisionNote: 'Chủ sở hữu tự quyết định',\n            }\n          : {}),\n      },\n      select: requestSelect,\n    });\n\n    return reply.code(201).send({ request: serialize(created) });\n  });",
+  "lines": 91,
+  "start": 199
+ },
+ {
+  "file": "apps/api/src/modules/payroll/payroll-calc.ts",
+  "sym": "export function paidDaysOf",
+  "code": "export function paidDaysOf(input: {\n  attendance: Date[];\n  leaves: { type: 'ANNUAL' | 'SICK' | 'UNPAID'; startDate: Date; endDate: Date }[];\n  start: Date;\n  lastDay: Date;\n  workSaturday: boolean;\n  annualPct: number;\n  sickPct: number;\n}) {\n  const fraction = new Map<string, number>();\n  const unpaid = new Set<string>();\n  for (const a of input.attendance) {\n    for (const d of weekdaysBetween(a, a, input.workSaturday)) fraction.set(d, 1);\n  }\n  for (const leave of input.leaves) {\n    const from = leave.startDate.getTime() > input.start.getTime() ? leave.startDate : input.start;\n    const to = leave.endDate.getTime() < input.lastDay.getTime() ? leave.endDate : input.lastDay;\n    const days = weekdaysBetween(from, to, input.workSaturday);\n    if (leave.type === 'UNPAID') {\n      for (const d of days) unpaid.add(d);\n      continue;\n    }\n    const pct = (leave.type === 'ANNUAL' ? input.annualPct : input.sickPct) / 100;\n    for (const d of days) fraction.set(d, Math.max(fraction.get(d) ?? 0, pct));\n  }\n  let total = 0;\n  for (const f of fraction.values()) total += f;\n  return { paidDays: round2(total), unpaidLeaveDays: unpaid.size };\n}",
+  "lines": 29,
+  "start": 40
+ },
+ {
+  "file": "apps/api/src/modules/payroll/payroll-calc.ts",
+  "sym": "export function computeLines",
+  "code": "export function computeLines(baseSalary: number, items: SalaryItemInput[]) {\n  const lines = items.map((item) => ({\n    type: item.type,\n    name: item.name,\n    amount: itemAmount(baseSalary, item),\n  }));\n  const allowancesTotal = lines\n    .filter((l) => l.type === 'ALLOWANCE')\n    .reduce((sum, l) => sum + l.amount, 0);\n  const deductionsTotal = lines\n    .filter((l) => l.type === 'DEDUCTION')\n    .reduce((sum, l) => sum + l.amount, 0);\n  return { lines, allowancesTotal, deductionsTotal };\n}",
+  "lines": 14,
+  "start": 90
+ },
+ {
+  "file": "apps/api/src/modules/payroll/payroll-calc.ts",
+  "sym": "export function computePayslip",
+  "code": "export function computePayslip(\n  baseSalary: number,\n  items: SalaryItemInput[],\n  standardDays: number,\n  paidDays: number,\n  extraLines: { type: ItemType; name: string; amount: number }[] = [],\n) {\n  const computed = computeLines(baseSalary, items);\n  const lines = [...computed.lines, ...extraLines];\n  const allowancesTotal = lines.filter((l) => l.type === 'ALLOWANCE').reduce((s, l) => s + l.amount, 0);\n  const deductionsTotal = lines.filter((l) => l.type === 'DEDUCTION').reduce((s, l) => s + l.amount, 0);\n  const earnedBase = Math.round((baseSalary * paidDays) / standardDays);\n  const grossPay = earnedBase + allowancesTotal;\n  const netPay = Math.max(0, grossPay - deductionsTotal);\n  return { lines, earnedBase, allowancesTotal, deductionsTotal, grossPay, netPay };\n}",
+  "lines": 16,
+  "start": 106
+ },
+ {
+  "file": "apps/api/src/modules/payroll/payroll.routes.ts",
+  "sym": "function csvCell",
+  "code": "function csvCell(value: string | number): string {\n  let text = String(value);\n  if (typeof value === 'string' && /^[=+\\-@\\t\\r]/.test(text)) text = `'${text}`;\n  return `\"${text.replace(/\"/g, '\"\"')}\"`;\n}",
+  "lines": 5,
+  "start": 116
+ },
+ {
+  "file": "apps/api/src/modules/billing/pricing.ts",
+  "sym": "export function discountPercent",
+  "code": "export function discountPercent(months: number): number {\n  const cycles = Math.round(months / 3);\n  if (cycles <= 1) return 0;\n  if (cycles === 2) return 5;\n  return Math.min(cycles + 3, 30); // tối đa 30%\n}",
+  "lines": 6,
+  "start": 11
+ },
+ {
+  "file": "apps/api/src/modules/billing/pricing.ts",
+  "sym": "export function quote",
+  "code": "export function quote(maxEmployees: number, months: number) {\n  const tier = findTier(maxEmployees);\n  if (!tier || !isValidMonths(months)) return null;\n  const percent = discountPercent(months);\n  const amount = Math.round((tier.pricePerMonth * months * (100 - percent)) / 100);\n  return { pricePerMonth: tier.pricePerMonth, months, percent, amount };\n}",
+  "lines": 7,
+  "start": 27
+ },
+ {
+  "file": "apps/api/src/modules/billing/pricing.ts",
+  "sym": "export function addMonths",
+  "code": "export function addMonths(base: Date, months: number): Date {\n  const d = new Date(base);\n  d.setMonth(d.getMonth() + months);\n  return d;\n}",
+  "lines": 5,
+  "start": 35
+ },
+ {
+  "file": "apps/api/src/modules/billing/subscription.ts",
+  "sym": "export function subscriptionPlan",
+  "code": "export function subscriptionPlan(o: BillingFields, now = new Date()): Plan {\n  const until = accessUntilOf(o);\n  if (!until) return 'FREE';\n  if (now.getTime() > until.getTime()) return 'EXPIRED';\n  return o.paidUntil && o.paidUntil.getTime() > o.trialEndsAt.getTime() ? 'PAID' : 'TRIAL';\n}",
+  "lines": 6,
+  "start": 15
+ },
+ {
+  "file": "apps/api/src/modules/billing/subscription.ts",
+  "sym": "export function blockInfo",
+  "code": "export function blockInfo(\n  o: BillingFields & { status: string; suspendedReason: string | null },\n): { kind: 'SUSPENDED' | 'EXPIRED'; suspendedReason: string | null }",
+  "lines": 3,
+  "start": 23
+ },
+ {
+  "file": "apps/api/src/modules/billing/expiry-reminder.ts",
+  "sym": "async function runOnce",
+  "code": "async function runOnce(): Promise<void> {\n  const orgs = await prisma.organization.findMany({ where: { isDefault: false, status: 'ACTIVE' } });\n\n  for (const org of orgs) {\n    try {\n      const until = accessUntilOf(org);\n      if (!until) continue;\n      const end = new Date(until);\n      const left = Math.ceil((end.getTime() - Date.now()) / DAY);\n      if (left < 0 || left > 7) continue;\n\n      const threshold = left <= 1 ? 1 : left <= 3 ? 3 : 7;\n      const key = `${end.toISOString()}|${threshold}`;\n      if (sent.get(org.id) === key) continue;\n\n      const owner = await prisma.membership.findFirst({\n        where: { orgId: org.id, role: { isOwner: true } },\n        select: { user: { select: { email: true } } },\n      });\n      const to = owner?.user.email;\n      if (!to) continue;\n\n      const when = end.toLocaleDateString('vi-VN');\n      await sendMail({\n        to,\n        subject: `[TryTask] Tổ chức \"${org.name}\" sắp hết hạn sử dụng`,\n        text: [\n          `Xin chào,`,\n          ``,\n          `Gói sử dụng của tổ chức \"${org.name}\" sẽ hết hạn vào ngày ${when} (còn khoảng ${Math.max(left, 0)} ngày).`,\n          `Sau ngày này tổ chức sẽ bị khóa cho đến khi bạn gia hạn.`,\n          ``,\n          `Gia hạn tại: ${env.APP_URL}/billing`,\n          ``,\n          `TryTask`,\n        ].join('\\n'),\n      });\n      sent.set(org.id, key);\n    } catch (err) {\n      console.error('Loi gui email nhac han:', err instanceof Error ? err.message : err);\n    }\n  }\n}",
+  "lines": 43,
+  "start": 9
+ },
+ {
+  "file": "apps/api/src/modules/audit/audit-pin.routes.ts",
+  "sym": "function sign",
+  "code": "function sign(payload: string): string {\n  return createHmac('sha256', env.JWT_SECRET).update(`audit-pin:${payload}`).digest('base64url');\n}",
+  "lines": 3,
+  "start": 19
+ },
+ {
+  "file": "apps/api/src/modules/audit/audit-pin.routes.ts",
+  "sym": "function issueToken",
+  "code": "function issueToken(userId: string, orgId: string): { token: string; expiresAt: string }",
+  "lines": 1,
+  "start": 23
+ },
+ {
+  "file": "apps/api/src/modules/audit/audit-pin.routes.ts",
+  "sym": "export function auditTokenValid",
+  "code": "export function auditTokenValid(request: FastifyRequest, orgId: string): boolean {\n  const header = request.headers['x-audit-token'];\n  if (typeof header !== 'string') return false;\n  const parts = header.split('.');\n  if (parts.length !== 4) return false;\n  const [userId, tokenOrg, exp, sig] = parts;\n  if (userId !== request.user.sub || tokenOrg !== orgId || Number(exp) < Date.now()) return false;\n  const expected = sign(`${userId}.${tokenOrg}.${exp}`);\n  const a = Buffer.from(sig);\n  const b = Buffer.from(expected);\n  return a.length === b.length && timingSafeEqual(a, b);\n}",
+  "lines": 12,
+  "start": 30
+ },
+ {
+  "file": "apps/api/src/modules/chat/chat.routes.ts",
+  "sym": "export async function storeFile",
+  "code": "export async function storeFile(buffer: Buffer, originalName: string, dir: string = CHAT_DIR) {\n  let media = sniffMime(buffer);\n  // Tin nhắn thoại: ứng dụng đặt tên tệp \"voice-...\" ; thùng chứa webm/mp4/ogg được coi là âm thanh\n  if (/^voice-/.test(originalName)) {\n    if (media === 'video/webm') media = 'audio/webm';\n    else if (media === 'video/mp4') media = 'audio/mp4';\n    else if (buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'OggS') media = 'audio/ogg';\n  }\n  let mime: string | null = null;\n  let ext: string | null = null;\n  if (media) {\n    mime = media;\n    ext = MEDIA_EXT[media] ?? null;\n  } else {\n    const doc = sniffDocument(buffer, originalName);\n    if (doc) {\n      mime = doc.mime;\n      ext = doc.ext;\n    }\n  }\n  if (!mime || !ext) return null;\n  const stored = `${randomUUID()}.${ext}`;\n  await mkdir(dir, { recursive: true });\n  await writeFile(path.join(dir, stored), buffer);\n  const cleanName = originalName.replace(/[^\\p{L}\\p{N} ._-]/gu, '_').slice(0, 120) || `tep.${ext}`;\n  return { mime, stored, size: buffer.length, name: cleanName };\n}",
+  "lines": 27,
+  "start": 220
+ },
+ {
+  "file": "apps/api/src/modules/billing/support-files.ts",
+  "sym": "export function sniffMime",
+  "code": "export function sniffMime(b: Buffer): string | null {\n  if (b.length < 12) return null;\n  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';\n  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';\n  if (b.subarray(0, 4).toString('ascii') === 'GIF8') return 'image/gif';\n  if (b.subarray(0, 4).toString('ascii') === 'RIFF' && b.subarray(8, 12).toString('ascii') === 'WEBP') return 'image/webp';\n  if (b.subarray(4, 8).toString('ascii') === 'ftyp') {\n    return b.subarray(8, 10).toString('ascii') === 'qt' ? 'video/quicktime' : 'video/mp4';\n  }\n  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'video/webm';\n  return null;\n}",
+  "lines": 12,
+  "start": 23
+ },
+ {
+  "file": "apps/api/src/modules/tasks/tasks.routes.ts",
+  "sym": "app.post('/tasks/:id/status'",
+  "code": "  app.post('/tasks/:id/status', auth, async (request, reply) => {\n    const params = idParams.safeParse(request.params);\n    if (!params.success) {\n      return reply.code(400).send({ message: 'ID khong hop le' });\n    }\n    const parsed = statusSchema.safeParse(request.body);\n    if (!parsed.success) {\n      return reply.code(400).send(formatIssues(parsed.error));\n    }\n    const { status } = parsed.data;\n    const ctx = await getCtx(request);\n\n    const existing = await loadTask(params.data.id, ctx.orgId);\n    if (!existing) {\n      return reply.code(404).send({ message: MSG.notFound });\n    }\n    const f = flags(existing, ctx);\n    if (!f.canView) return reply.code(404).send({ message: MSG.notFound });\n    if (!f.canChangeStatus) return reply.code(403).send({ message: MSG.noStatus });\n\n    if (status === existing.status) {\n      return { task: serialize(existing, ctx) }; // không đổi gì\n    }\n    // Công việc cần phê duyệt thì chỉ được làm sau khi người phê duyệt đồng ý\n    if (existing.approvalStatus === 'PENDING' && status !== 'TODO') {\n      return reply.code(409).send({ message: MSG.waitingApproval });\n    }\n    if (existing.approvalStatus === 'REJECTED' && status !== 'TODO') {\n      return reply.code(409).send({ message: MSG.rejectedApproval });\n    }\n\n    const updated = await prisma.task.update({\n      where: { id: existing.id },\n      data: { status, completedAt: status === 'DONE' ? new Date() : null },\n      select: taskSelect,\n    });\n\n    await notify(\n      request,\n      [existing.creatorUserId, existing.assignee?.userId],\n      `Công việc \"${existing.title}\" chuyển sang \"${STATUS_TEXT[status]}\"`,\n      existing.id,\n    );\n    await recordAudit(request, {\n      action: 'TASK_STATUS_CHANGED',\n      entityType: 'Task',\n      entityId: existing.id,\n      summary: `Công việc \"${existing.title}\" → ${STATUS_TEXT[status]}`,\n    });\n\n    return { task: serialize(updated, ctx) };\n  });",
+  "lines": 52,
+  "start": 528
+ },
+ {
+  "file": "apps/api/src/modules/assistant/nlu.ts",
+  "sym": "export function normalize",
+  "code": "export function normalize(text: string): string {\n  return text\n    .toLowerCase()\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .replace(/đ/g, 'd')\n    .replace(/[^a-z0-9\\s]/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}",
+  "lines": 10,
+  "start": 35
+ },
+ {
+  "file": "apps/api/src/modules/assistant/nlu.ts",
+  "sym": "export function detectIntent",
+  "code": "export function detectIntent(message: string): IntentId | null {\n  const normalized = normalize(message);\n  if (normalized === '') return null;\n\n  const text = ` ${normalized} `;\n  const howto = HOWTO.some((k) => text.includes(` ${k} `));\n\n  let best: { id: IntentId; score: number } | null = null;\n  for (const rule of RULES) {\n    let score = 0;\n    for (const [keyword, weight] of Object.entries(rule.keywords)) {\n      if (text.includes(` ${keyword} `)) score += weight;\n    }\n    if (score === 0) continue;\n\n    // Câu hỏi \"thế nào / ở đâu\" nghiêng về hướng dẫn; còn lại nghiêng về tra dữ liệu\n    if (howto && rule.kind === 'faq') score = score * 1.5 + 1;\n    if (howto && rule.kind === 'data') score *= 0.5;\n\n    if (!best || score > best.score) best = { id: rule.id, score };\n  }\n\n  return best && best.score >= 2 ? best.id : null;\n}",
+  "lines": 24,
+  "start": 364
+ },
+ {
+  "file": "apps/api/src/modules/assistant/leave-calc.ts",
+  "sym": "function findDates",
+  "code": "function findDates(text: string, today: Date): Hit[] {\n  const hits: Hit[] = [];\n  const push = (match: RegExpMatchArray, date: Date | null) => {\n    if (!date || match.index === undefined) return;\n    hits.push({ start: match.index, end: match.index + match[0].length, date });\n  };\n\n  for (const m of text.matchAll(/ngay (\\d{1,2}) thang (\\d{1,2})(?: nam (\\d{4}))?/g)) {\n    push(m, dateFromParts(Number(m[1]), Number(m[2]), m[3], today));\n  }\n  for (const m of text.matchAll(/(\\d{1,2}) ?[/-] ?(\\d{1,2})(?: ?[/-] ?(\\d{2,4}))?/g)) {\n    push(m, dateFromParts(Number(m[1]), Number(m[2]), m[3], today));\n  }\n  for (const m of text.matchAll(/\\bngay (mai|kia)\\b/g)) {\n    push(m, new Date(today.getTime() + (m[1] === 'mai' ? 1 : 2) * DAY_MS));\n  }\n  for (const m of text.matchAll(/\\bhom nay\\b/g)) {\n    push(m, today);\n  }\n  for (const m of text.matchAll(/\\b(thu hai|thu ba|thu tu|thu nam|thu sau|thu bay|chu nhat)(?: (tuan sau|tuan toi|tuan nay))?\\b/g)) {\n    push(m, weekdayDate(m[1] ?? 'thu hai', m[2], today));\n  }\n\n  hits.sort((a, b) => a.start - b.start);\n  const kept: Hit[] = [];\n  for (const hit of hits) {\n    const last = kept[kept.length - 1];\n    if (!last || hit.start >= last.end) kept.push(hit);\n  }\n  return kept;\n}",
+  "lines": 31,
+  "start": 97
+ },
+ {
+  "file": "apps/api/src/modules/assistant/leave-calc.ts",
+  "sym": "function addWorkdays",
+  "code": "function addWorkdays(start: Date, count: number): Date {\n  let date = start;\n  let left = count - 1;\n  while (left > 0) {\n    date = new Date(date.getTime() + DAY_MS);\n    const weekday = date.getUTCDay();\n    if (weekday !== 0 && weekday !== 6) left -= 1;\n  }\n  return date;\n}",
+  "lines": 10,
+  "start": 130
+ },
+ {
+  "file": "apps/web/src/api/http.ts",
+  "sym": "async function request",
+  "code": "async function request(path: string, init: RequestInit): Promise<Response> {\n  let res = await sendSafe(path, init);\n\n  if (res.status === 401) {\n    const session = await refreshSession();\n    if (!session) {\n      accessToken = null;\n      sessionListener?.(null); // báo cho giao diện: phiên đã hết, chuyển về trang đăng nhập\n      throw new ApiError(401, 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');\n    }\n    accessToken = session.accessToken;\n    sessionListener?.(session);\n    res = await sendSafe(path, init);\n  }\n\n  return res;\n}",
+  "lines": 17,
+  "start": 100
+ },
+ {
+  "file": "apps/web/src/api/http.ts",
+  "sym": "export async function apiFetch",
+  "code": "export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {\n  const res = await request(path, init);\n  if (!res.ok) {\n    throw await toApiError(res);\n  }\n  if (res.status === 204) {\n    return undefined as T;\n  }\n  const text = await res.text();\n  return (text ? JSON.parse(text) : undefined) as T;\n}",
+  "lines": 11,
+  "start": 123
+ },
+ {
+  "file": "apps/web/src/auth/AuthProvider.tsx",
+  "sym": "export default function AuthProvider",
+  "code": "export default function AuthProvider({ children }: { children: ReactNode }) {\n  // Thông tin đăng nhập (kèm access token) chỉ giữ trong bộ nhớ của trang\n  const [session, setSession] = useState<LoginResult | null>(null);\n  const [checking, setChecking] = useState(true);\n\n  // Mọi thay đổi trạng thái đăng nhập đều đi qua hàm này:\n  // vừa cập nhật giao diện, vừa cập nhật token dùng khi gọi API\n  const applySession = useCallback((next: LoginResult | null) => {\n    setAccessToken(next?.accessToken ?? null);\n    setSession(next);\n  }, []);\n\n  // Khi bộ gọi API tự làm mới token (hoặc phiên hết hạn), cập nhật giao diện theo\n  useEffect(() => {\n    setSessionListener(applySession);\n    return () => setSessionListener(null);\n  }, [applySession]);\n\n  // Khi mở trang: thử khôi phục phiên bằng cookie refresh token\n  useEffect(() => {\n    let cancelled = false;\n\n    refreshSession().then((result) => {\n      if (cancelled) return;\n      applySession(result);\n      setChecking(false);\n    });\n\n    return () => {\n      cancelled = true;\n    };\n  }, [applySession]);\n\n  const signIn = useCallback(\n    async (email: string, password: string) => {\n      const result = await login(email, password);\n      applySession(result);\n    },\n    [applySession],\n  );\n\n  const signInWithGoogle = useCallback(\n    async (credential: string) => {\n      const result = await loginWithGoogle(credential);\n      applySession(result);\n    },\n    [applySession],\n  );\n\n  const signOut = useCallback(async () => {\n    await logout(); // báo Backend thu hồi phiên\n    applySession(null);\n  }, [applySession]);\n\n  const value = useMemo<AuthContextValue>(\n    () => ({\n      user: session?.user ?? null,\n      accessToken: session?.accessToken ?? null,\n      checking,\n      signIn,\n      signInWithGoogle,\n      signOut,\n    }),\n    [session, checking, signIn, signInWithGoogle, signOut],\n  );\n\n  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;\n}",
+  "lines": 68,
+  "start": 9
+ },
+ {
+  "file": "apps/web/src/org/OrgProvider.tsx",
+  "sym": "export default function OrgProvider",
+  "code": "export default function OrgProvider({ children }: { children: ReactNode }) {\n  const { user } = useAuth();\n  const userId = user?.id ?? null;\n\n  const [orgs, setOrgs] = useState<OrgSummary[]>([]);\n  const [loadedFor, setLoadedFor] = useState<string | null>(null); // đã tải cho người dùng nào\n  const [selectedId, setSelectedId] = useState<string | null>(readStored);\n  const [reloadCount, setReloadCount] = useState(0);\n\n  useEffect(() => {\n    if (!userId) return;\n    const controller = new AbortController();\n\n    listMyOrgs(controller.signal)\n      .then((list) => {\n        setOrgs(list);\n        setLoadedFor(userId);\n      })\n      .catch((err: unknown) => {\n        if (isAbortError(err)) return;\n        setOrgs([]);\n        setLoadedFor(userId);\n      });\n\n    return () => controller.abort();\n  }, [userId, reloadCount]);\n\n  // Đổi người dùng thì không dùng danh sách của người trước\n  const visible = userId !== null && loadedFor === userId ? orgs : [];\n  const loading = userId !== null && loadedFor !== userId;\n\n  const current =\n    visible.find((o) => o.id === selectedId) ??\n    visible.find((o) => o.isDefault) ??\n    visible[0] ??\n    null;\n\n  // Đặt tổ chức hiện tại TRƯỚC khi các trang con gọi API (layout effect chạy trước useEffect)\n  useLayoutEffect(() => {\n    setCurrentOrgId(current?.id ?? null);\n  }, [current?.id]);\n\n  const selectOrg = useCallback((id: string) => {\n    setSelectedId(id);\n    try {\n      localStorage.setItem(STORAGE_KEY, id);\n    } catch {\n      // Không lưu được cũng không sao\n    }\n  }, []);\n\n  const reload = useCallback(() => setReloadCount((c) => c + 1), []);\n\n  const value = useMemo<OrgContextValue>(\n    () => ({ orgs: visible, current, loading, selectOrg, reload }),\n    [visible, current, loading, selectOrg, reload],\n  );\n\n  return <OrgContext.Provider value={value}>{children}</OrgContext.Provider>;\n}",
+  "lines": 60,
+  "start": 21
+ },
+ {
+  "file": "apps/web/src/org/useCan.ts",
+  "sym": "export function useCan",
+  "code": "export function useCan() {\n  const { current } = useOrg();\n  return useCallback(\n    (...permissions: string[]) => {\n      if (!current) return false;\n      if (current.isOwner) return true;\n      if (permissions.length === 0) return true;\n      return permissions.some((p) => current.permissions.includes(p));\n    },\n    [current],\n  );\n}",
+  "lines": 12,
+  "start": 6
+ },
+ {
+  "file": "apps/web/src/utils/format.ts",
+  "sym": "export function formatMinutes",
+  "code": "export function formatMinutes(minutes: number | null): string {\n  if (minutes === null) return '—';\n  const hours = Math.floor(minutes / 60);\n  const rest = minutes % 60;\n  return `${hours} giờ ${rest} phút`;\n}",
+  "lines": 6,
+  "start": 25
+ },
+ {
+  "file": "apps/web/src/utils/money.ts",
+  "sym": "export function parseMoney",
+  "code": "export function parseMoney(text: string): number {\n  const digits = text.replace(/\\D/g, '');\n  return digits === '' ? 0 : Number(digits);\n}",
+  "lines": 4,
+  "start": 7
+ },
+ {
+  "file": "apps/web/src/utils/geo.ts",
+  "sym": "export function distanceM",
+  "code": "export function distanceM(aLat: number, aLng: number, bLat: number, bLng: number): number {\n  const R = 6371000;\n  const rad = (d: number) => (d * Math.PI) / 180;\n  const dLat = rad(bLat - aLat);\n  const dLng = rad(bLng - aLng);\n  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLng / 2) ** 2;\n  return 2 * R * Math.asin(Math.sqrt(h));\n}",
+  "lines": 8,
+  "start": 5
+ },
+ {
+  "file": "apps/web/src/utils/geo.ts",
+  "sym": "export function getPosition",
+  "code": "export function getPosition(): Promise<Position> {\n  return new Promise((resolve, reject) => {\n    if (!navigator.geolocation) return reject(new GeoError('unsupported'));\n    navigator.geolocation.getCurrentPosition(\n      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),\n      (e) => reject(new GeoError(e.code === 1 ? 'denied' : e.code === 3 ? 'timeout' : 'unavailable')),\n      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },\n    );\n  });\n}",
+  "lines": 10,
+  "start": 36
+ },
+ {
+  "file": "apps/web/src/utils/reportExport.ts",
+  "sym": "function crc32",
+  "code": "function crc32(data: Uint8Array): number {\n  let c = 0xffffffff;\n  for (let i = 0; i < data.length; i++) c = crcTable[(c ^ data[i]) & 0xff] ^ (c >>> 8);\n  return (c ^ 0xffffffff) >>> 0;\n}",
+  "lines": 5,
+  "start": 25
+ },
+ {
+  "file": "apps/web/src/utils/reportExport.ts",
+  "sym": "export function exportExcel",
+  "code": "export function exportExcel(r: Report): void {\n  const files = [\n    {\n      name: '[Content_Types].xml',\n      data: enc.encode(\n        `<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/></Types>`,\n      ),\n    },\n    {\n      name: '_rels/.rels',\n      data: enc.encode(\n        `<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>`,\n      ),\n    },\n    {\n      name: 'xl/workbook.xml',\n      data: enc.encode(\n        `<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Bao cao\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>`,\n      ),\n    },\n    {\n      name: 'xl/_rels/workbook.xml.rels',\n      data: enc.encode(\n        `<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>`,\n      ),\n    },\n    { name: 'xl/styles.xml', data: enc.encode(STYLES) },\n    { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheetXml(r)) },\n  ];\n  const bytes = zip(files);\n  const blob = new Blob([bytes.buffer as ArrayBuffer], {\n    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',\n  });\n  save(blob, `${r.fileBase}.xlsx`);\n}",
+  "lines": 35,
+  "start": 164
+ },
+ {
+  "file": "apps/web/src/components/chat/useChatController.ts",
+  "sym": "const send = useCallback",
+  "code": "  const send = useCallback(\n    async (body: string, replyToId?: string) => {\n      if (!activeConv || sending) return false;\n      setSending(true);\n      setError(null);\n      try {\n        append(await sendText(activeConv.id, body, replyToId));\n        return true;\n      } catch {\n        setError('Không gửi được tin nhắn.');\n        return false;\n      } finally {\n        setSending(false);\n      }\n    },\n    [activeConv, append, sending],\n  );",
+  "lines": 17,
+  "start": 253
+ },
+ {
+  "file": "apps/web/src/components/chat/useVoiceRecorder.ts",
+  "sym": "export function useVoiceRecorder",
+  "code": "export function useVoiceRecorder() {\n  const [recording, setRecording] = useState(false);\n  const [seconds, setSeconds] = useState(0);\n  const [error, setError] = useState<string | null>(null);\n  const recorder = useRef<MediaRecorder | null>(null);\n  const stream = useRef<MediaStream | null>(null);\n  const chunks = useRef<Blob[]>([]);\n  const timer = useRef<number | null>(null);\n  const supported = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;\n\n  const cleanup = useCallback(() => {\n    if (timer.current) window.clearInterval(timer.current);\n    timer.current = null;\n    stream.current?.getTracks().forEach((t) => t.stop());\n    stream.current = null;\n    recorder.current = null;\n    setRecording(false);\n    setSeconds(0);\n  }, []);\n\n  useEffect(() => cleanup, [cleanup]);\n\n  const start = useCallback(async () => {\n    setError(null);\n    try {\n      const s = await navigator.mediaDevices.getUserMedia({ audio: true });\n      stream.current = s;\n      const mime = pickMime();\n      const r = new MediaRecorder(s, mime ? { mimeType: mime } : undefined);\n      chunks.current = [];\n      r.ondataavailable = (e) => {\n        if (e.data.size > 0) chunks.current.push(e.data);\n      };\n      r.start();\n      recorder.current = r;\n      setRecording(true);\n      setSeconds(0);\n      timer.current = window.setInterval(() => setSeconds((n) => n + 1), 1000);\n    } catch {\n      cleanup();\n      setError('Chưa được phép dùng micro. Hãy bấm biểu tượng ổ khóa cạnh địa chỉ trang, chọn Micro rồi Cho phép (iPhone: Cài đặt → Safari → Micro).');\n    }\n  }, [cleanup]);\n\n  const cancel = useCallback(() => {\n    const r = recorder.current;\n    if (r && r.state !== 'inactive') {\n      r.onstop = null;\n      r.stop();\n    }\n    cleanup();\n  }, [cleanup]);\n\n  const stop = useCallback((): Promise<File | null> => {\n    const r = recorder.current;\n    if (!r) return Promise.resolve(null);\n    return new Promise((resolve) => {\n      r.onstop = () => {\n        const type = (r.mimeType || 'audio/webm').split(';')[0];\n        const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';\n        const blob = new Blob(chunks.current, { type });\n        cleanup();\n        resolve(blob.size > 0 ? new File([blob], `voice-${Date.now()}.${ext}`, { type }) : null);\n      };\n      r.stop();\n    });\n  }, [cleanup]);\n\n  return { supported, recording, seconds, error, start, stop, cancel };\n}",
+  "lines": 70,
+  "start": 9
+ },
+ {
+  "file": "apps/web/src/components/chat/useKeyboardViewport.ts",
+  "sym": "export function useKeyboardViewport",
+  "code": "export function useKeyboardViewport(active: boolean) {\n  useEffect(() => {\n    const vv = window.visualViewport;\n    if (!active || !vv) return;\n    const root = document.documentElement;\n\n    const update = () => {\n      const narrow = window.innerWidth < 900;\n      if (!narrow) {\n        root.classList.remove('kb-open');\n        return;\n      }\n      root.style.setProperty('--vv-h', `${vv.height}px`);\n      root.style.setProperty('--vv-top', `${vv.offsetTop}px`);\n      const keyboard = window.innerHeight - vv.height > 120;\n      root.classList.toggle('kb-open', keyboard);\n    };\n\n    update();\n    vv.addEventListener('resize', update);\n    vv.addEventListener('scroll', update);\n    return () => {\n      vv.removeEventListener('resize', update);\n      vv.removeEventListener('scroll', update);\n      root.classList.remove('kb-open');\n      root.style.removeProperty('--vv-h');\n      root.style.removeProperty('--vv-top');\n    };\n  }, [active]);\n}",
+  "lines": 30,
+  "start": 5
+ },
+ {
+  "file": "apps/web/src/components/chat/useCall.ts",
+  "sym": "const createPc = useCallback",
+  "code": "  const createPc = useCallback((conversationId: string, stream: MediaStream) => {\n    const conn = new RTCPeerConnection(ICE_SERVERS);\n    stream.getTracks().forEach((t) => conn.addTrack(t, stream));\n    conn.ontrack = (e) => setRemoteStream(e.streams[0] ?? null);\n    conn.onicecandidate = (e) => {\n      if (e.candidate) void sendSignal(conversationId, 'ice', { data: e.candidate.toJSON() }).catch(() => undefined);\n    };\n    conn.onconnectionstatechange = () => {\n      if (conn.connectionState === 'connected') setCall((c) => (c ? { ...c, phase: 'connected' } : c));\n      if (conn.connectionState === 'failed') {\n        setError('Không kết nối được cuộc gọi (mạng chặn kết nối trực tiếp).');\n        cleanup();\n      }\n    };\n    pc.current = conn;\n    return conn;\n  }, [cleanup]);",
+  "lines": 17,
+  "start": 50
+ },
+ {
+  "file": "apps/web/src/components/PersonLink.tsx",
+  "sym": "export function openPerson",
+  "code": "export function openPerson(id: string) {\n  window.dispatchEvent(new CustomEvent('trytask:open-person', { detail: { id } }));\n}",
+  "lines": 3,
+  "start": 6
+ },
+ {
+  "file": "apps/web/src/pages/AttendancePage.tsx",
+  "sym": "const startAction = async",
+  "code": "  const startAction = async (kind: 'in' | 'out') => {\n    const cfg = todayData?.settings;\n    setActionError(null);\n    setGeoNote(null);\n    const proof: Proof = {};\n    if (cfg?.requireLocation) {\n      setActing(true);\n      try {\n        const pos = await getPosition();\n        proof.lat = pos.lat;\n        proof.lng = pos.lng;\n        proof.accuracy = pos.accuracy;\n        const offices = todayData?.offices ?? [];\n        if (offices.length > 0) {\n          const nearest = offices\n            .map((o) => ({ o, d: distanceM(pos.lat, pos.lng, o.latitude, o.longitude) }))\n            .sort((a, b) => a.d - b.d)[0];\n          if (nearest.d > nearest.o.radiusM) {\n            setActionError(\n              `Bạn đang cách \"${nearest.o.name}\" khoảng ${Math.round(nearest.d)} m, cần ở trong bán kính ${nearest.o.radiusM} m để chấm công.`,\n            );\n            setActing(false);\n            return;\n          }\n          setGeoNote(`Đang ở ${nearest.o.name} (cách ${Math.round(nearest.d)} m).`);\n        }\n      } catch (err) {\n        setActionError(err instanceof GeoError ? geoErrorText(err) : 'Không lấy được vị trí.');\n        setActing(false);\n        return;\n      }\n      setActing(false);\n    }\n    if (cfg?.requirePhoto) {\n      pendingProof.current = proof;\n      setCapturing(kind);\n      return;\n    }\n    await act(() => (kind === 'in' ? checkIn(proof) : checkOut(proof)));\n  };",
+  "lines": 40,
+  "start": 103
+ },
+ {
+  "file": "apps/web/src/components/AttendanceSettingsPanel.tsx",
+  "sym": "async function searchPlace",
+  "code": "async function searchPlace(q: string): Promise<Found[]> {\n  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=vi&q=${encodeURIComponent(q)}`;\n  const res = await fetch(url);\n  if (!res.ok) throw new Error('search');\n  const rows = (await res.json()) as { display_name: string; lat: string; lon: string }[];\n  return rows.map((r) => ({ name: r.display_name, lat: Number(r.lat), lng: Number(r.lon) }));\n}",
+  "lines": 7,
+  "start": 30
+ }
+]
