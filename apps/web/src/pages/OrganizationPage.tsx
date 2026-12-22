@@ -231,7 +231,6 @@ export default function OrganizationPage() {
             <thead>
               <tr>
                 <th>Thành viên</th>
-                <th>Liên hệ công việc</th>
                 <th>Vai trò</th>
                 <th>Tham gia</th>
                 <th>
@@ -249,10 +248,6 @@ export default function OrganizationPage() {
                     <td>
                       <div className="cell-name">{m.name ?? m.email}</div>
                       <div className="cell-sub">{m.email}</div>
-                    </td>
-                    <td>
-                      {m.workEmail ?? '—'}
-                      {m.workPhone && <div className="cell-sub">{m.workPhone}</div>}
                     </td>
                     <td>
                       {canChange ? (
