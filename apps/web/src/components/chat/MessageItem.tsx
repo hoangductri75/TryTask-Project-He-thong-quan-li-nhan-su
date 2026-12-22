@@ -134,12 +134,12 @@ export default function MessageItem({ m, mine, isGroup, senderAvatarUrl, canMode
     if (await onEdit(m.id, body)) setEditing(false);
   };
 
-  // Ảnh đại diện người gửi: chỉ hiện ở nhóm, với tin của người khác
-  const showAvatar = isGroup && !mine;
+  // Ảnh đại diện người gửi: hiện ở tin của người khác (cả nhóm lẫn chat cá nhân)
+  const showAvatar = !mine;
   const avatar = showAvatar && (
     <span className="chat-msg-avatar">
       <PersonLink id={m.senderId}>
-        <Avatar name={m.senderName ?? ''} url={senderAvatarUrl} size={30} />
+        <Avatar name={m.senderName ?? ''} url={senderAvatarUrl} size={28} />
       </PersonLink>
     </span>
   );
