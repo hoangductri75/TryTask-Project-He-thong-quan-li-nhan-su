@@ -5,6 +5,7 @@ import { EMOJIS } from '../../api/chat';
 import type { ChatMessage } from '../../api/chat';
 import PersonLink from '../PersonLink';
 import ConfirmDialog from '../ConfirmDialog';
+import Avatar from '../Avatar';
 
 export function timeText(iso: string) {
   const d = new Date(iso);
@@ -95,6 +96,7 @@ type Props = {
   m: ChatMessage;
   mine: boolean;
   isGroup: boolean;
+  senderAvatarUrl?: string | null;
   canModerate: boolean;
   onReply: (m: ChatMessage) => void;
   onReact: (id: string, emoji: string) => void;
@@ -103,7 +105,7 @@ type Props = {
   onRecall: (id: string) => void;
 };
 
-export default function MessageItem({ m, mine, isGroup, canModerate, onReply, onReact, onPin, onEdit, onRecall }: Props) {
+export default function MessageItem({ m, mine, isGroup, senderAvatarUrl, canModerate, onReply, onReact, onPin, onEdit, onRecall }: Props) {
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmRecall, setConfirmRecall] = useState(false);
@@ -132,9 +134,19 @@ export default function MessageItem({ m, mine, isGroup, canModerate, onReply, on
     if (await onEdit(m.id, body)) setEditing(false);
   };
 
+  // Ảnh đại diện người gửi: chỉ hiện ở nhóm, với tin của người khác
+  const showAvatar = isGroup && !mine;
+  const avatar = showAvatar && (
+    <span className="chat-msg-avatar">
+      <Avatar name={m.senderName ?? ''} url={senderAvatarUrl} size={30} />
+    </span>
+  );
+  const msgClass = `chat-msg ${mine ? 'chat-msg--mine' : ''} ${showAvatar ? 'chat-msg--avatar' : ''}`;
+
   if (m.deleted) {
     return (
-      <div className={`chat-msg ${mine ? 'chat-msg--mine' : ''}`}>
+      <div className={msgClass}>
+        {avatar}
         <div className="chat-bubble chat-bubble--deleted">Tin nhắn đã được thu hồi</div>
         <small className="chat-time">{timeText(m.createdAt)}</small>
       </div>
@@ -142,7 +154,8 @@ export default function MessageItem({ m, mine, isGroup, canModerate, onReply, on
   }
 
   return (
-    <div className={`chat-msg ${mine ? 'chat-msg--mine' : ''}`} id={`msg-${m.id}`} ref={rootRef}>
+    <div className={msgClass} id={`msg-${m.id}`} ref={rootRef}>
+      {avatar}
       {!mine && isGroup && <small className="chat-sender">
           <PersonLink id={m.senderId}>{m.senderName ?? ''}</PersonLink>
         </small>}

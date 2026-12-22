@@ -308,6 +308,7 @@ export default function ThreadPane({ c, variant, onBack, onToggleInfo, onNavigat
             m={m}
             mine={m.senderId === myId}
             isGroup={isGroup}
+            senderAvatarUrl={conv.members.find((x) => x.userId === m.senderId)?.avatarUrl ?? null}
             canModerate={canModerate}
             onReply={setReply}
             onReact={(id, emoji) => void c.react(id, emoji)}

@@ -8,6 +8,8 @@
 .chat-section-title { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 4px; color: var(--color-text-muted); font-size: 12px; font-weight: 600; text-transform: uppercase; }
 .chat-expand { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px; border-top: 1px solid var(--color-border); color: var(--color-primary); font-size: 14px; text-decoration: none; }
 
+.chat-msg--avatar { position: relative; padding-left: 38px; }
+.chat-msg-avatar { position: absolute; top: 0; left: 0; }
 .chat-bubble-row { position: relative; display: flex; align-items: center; gap: 4px; max-width: 100%; }
 .chat-msg--mine .chat-bubble-row { flex-direction: row-reverse; }
 .chat-more { display: flex; padding: 4px; border: 0; border-radius: 50%; background: none; color: var(--color-text-muted); cursor: pointer; opacity: 0; }
