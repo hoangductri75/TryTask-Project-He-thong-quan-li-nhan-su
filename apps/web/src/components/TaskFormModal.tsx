@@ -128,9 +128,6 @@ export default function TaskFormModal({ task, onClose, onSaved }: Props) {
       className="modal"
       aria-labelledby="task-form-title"
       onClose={onClose}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) closeDialog();
-      }}
     >
       <form className="modal-card" onSubmit={handleSubmit} noValidate>
         <div className="modal-header">

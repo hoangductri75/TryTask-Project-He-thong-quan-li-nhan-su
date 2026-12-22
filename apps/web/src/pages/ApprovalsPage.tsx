@@ -66,9 +66,6 @@ function RejectModal(props: {
       className="modal modal--small"
       aria-labelledby="reject-title"
       onClose={onClose}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) closeDialog();
-      }}
     >
       <form className="modal-card" onSubmit={handleSubmit} noValidate>
         <div className="modal-header">

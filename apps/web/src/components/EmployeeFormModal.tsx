@@ -257,10 +257,6 @@ export default function EmployeeFormModal({
       className="modal"
       aria-labelledby="employee-form-title"
       onClose={onClose}
-      onClick={(e) => {
-        // Bấm ra ngoài hộp (vào lớp nền mờ) thì đóng
-        if (e.target === e.currentTarget && !saving) closeDialog();
-      }}
     >
       <form className="modal-card" onSubmit={handleSubmit} noValidate>
         <div className="modal-header">

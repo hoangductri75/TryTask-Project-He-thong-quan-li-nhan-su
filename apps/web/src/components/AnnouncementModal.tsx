@@ -56,9 +56,6 @@ export default function AnnouncementModal({ orgId, orgName, onClose, onSent }: P
       className="modal"
       aria-labelledby="announce-title"
       onClose={onClose}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) closeDialog();
-      }}
     >
       <form className="modal-card" onSubmit={handleSubmit} noValidate>
         <div className="modal-header">

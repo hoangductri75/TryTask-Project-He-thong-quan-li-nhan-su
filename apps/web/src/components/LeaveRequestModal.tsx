@@ -76,9 +76,6 @@ export default function LeaveRequestModal({ remaining, onClose, onSaved }: Props
       className="modal modal--small"
       aria-labelledby="leave-form-title"
       onClose={onClose}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) closeDialog();
-      }}
     >
       <form className="modal-card" onSubmit={handleSubmit} noValidate>
         <div className="modal-header">

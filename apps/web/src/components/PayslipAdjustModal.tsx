@@ -71,9 +71,6 @@ export default function PayslipAdjustModal({ payslip, month, onClose, onSaved }:
       className="modal"
       aria-labelledby="adjust-title"
       onClose={onClose}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) close();
-      }}
     >
       <div className="modal-card">
         <div className="modal-header">

@@ -91,9 +91,6 @@ export default function AccountModal({ employee, onClose, onCreated }: Props) {
       className="modal modal--small"
       aria-labelledby="account-title"
       onClose={onClose}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) closeDialog();
-      }}
     >
       <div className="modal-card">
         <div className="modal-header">

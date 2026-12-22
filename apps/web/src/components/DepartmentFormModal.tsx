@@ -90,9 +90,6 @@ export default function DepartmentFormModal({ department, departments, onClose, 
       className="modal modal--small"
       aria-labelledby="department-form-title"
       onClose={onClose}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) closeDialog();
-      }}
     >
       <form className="modal-card" onSubmit={handleSubmit} noValidate>
         <div className="modal-header">

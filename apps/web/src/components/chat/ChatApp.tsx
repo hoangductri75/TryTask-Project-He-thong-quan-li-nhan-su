@@ -70,25 +70,6 @@ export default function ChatApp({ variant }: { variant: 'panel' | 'page' }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [variant, open]);
 
-  // Bấm hoặc chạm ra ngoài khung chat nhỏ thì đóng lại
-  useEffect(() => {
-    if (variant !== 'panel' || !open) return;
-    const onOutside = (e: MouseEvent | TouchEvent) => {
-      const t = e.target as Element | null;
-      if (!t) return;
-      if (panelRef.current?.contains(t) || fabRef.current?.contains(t)) return;
-      // Cuộc gọi, hộp thoại và hộp xác nhận không tính là "bên ngoài"
-      if (t.closest('.call-overlay, dialog, .modal')) return;
-      setOpen(false);
-    };
-    document.addEventListener('mousedown', onOutside);
-    document.addEventListener('touchstart', onOutside);
-    return () => {
-      document.removeEventListener('mousedown', onOutside);
-      document.removeEventListener('touchstart', onOutside);
-    };
-  }, [variant, open]);
-
   if (!user || !orgId) return null;
 
   const overlay = c.call.call && (
@@ -156,6 +137,7 @@ export default function ChatApp({ variant }: { variant: 'panel' | 'page' }) {
 
       {open && (
         <section className="chat-panel" aria-label="Chat nội bộ" ref={panelRef} style={drag.style} {...drag.handlers}>
+          {drag.wide && <span className="chat-resize" title="Kéo để phóng to, thu nhỏ" aria-hidden="true" {...drag.resizeHandlers} />}
           {mode !== 'main' ? (
             <PickerPane c={c} mode={mode} onBack={() => setMode('main')} />
           ) : hasThread ? (

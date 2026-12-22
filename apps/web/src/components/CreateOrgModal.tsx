@@ -49,9 +49,6 @@ export default function CreateOrgModal({ onClose, onCreated }: Props) {
       className="modal modal--small"
       aria-labelledby="create-org-title"
       onClose={onClose}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) closeDialog();
-      }}
     >
       <form className="modal-card" onSubmit={handleSubmit} noValidate>
         <div className="modal-header">

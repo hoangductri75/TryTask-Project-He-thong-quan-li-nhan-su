@@ -140,9 +140,6 @@ export default function TaskDetailModal({ taskId, onClose, onEdit, onChanged }: 
       className="modal modal--wide"
       aria-labelledby="task-detail-title"
       onClose={onClose}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) closeDialog();
-      }}
     >
       <div className="modal-card">
         <div className="modal-header">

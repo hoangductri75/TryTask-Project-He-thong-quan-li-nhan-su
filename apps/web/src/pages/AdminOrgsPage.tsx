@@ -259,7 +259,7 @@ export default function AdminOrgsPage() {
       )}
 
       {target && (
-        <div className="admin-overlay" onClick={() => !saving && closeModal()}>
+        <div className="admin-overlay">
           <form className="admin-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleSuspend}>
             <h2>Khóa tổ chức "{target.name}"</h2>
             <div>
