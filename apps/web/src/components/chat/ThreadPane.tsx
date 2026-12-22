@@ -25,6 +25,9 @@ type Props = {
   onClose?: () => void; // nút thoát khung chat nhỏ
 };
 
+// Bấm nút gửi, ghi âm không được lấy con trỏ khỏi ô nhập: nếu không, điện thoại sẽ tự hạ bàn phím xuống
+const keepFocus = (e: { preventDefault: () => void }) => e.preventDefault();
+
 export default function ThreadPane({ c, variant, onBack, onToggleInfo, onNavigate, onClose }: Props) {
   const { user } = useAuth();
   const { current } = useOrg();
@@ -168,7 +171,7 @@ export default function ThreadPane({ c, variant, onBack, onToggleInfo, onNavigat
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-          <button type="submit" className="chat-send" aria-label="Gửi" disabled={a.sending || text.trim() === ''}>
+          <button type="submit" className="chat-send" aria-label="Gửi" disabled={a.sending || text.trim() === ''} onMouseDown={keepFocus}>
             <Send size={18} />
           </button>
         </form>
@@ -184,6 +187,8 @@ export default function ThreadPane({ c, variant, onBack, onToggleInfo, onNavigat
     e.preventDefault();
     const body = text.trim();
     if (body === '' || c.sending) return;
+    // Giữ con trỏ (và bàn phím trên điện thoại) ở ô nhập ngay trong lúc bấm gửi, không đợi gửi xong
+    textInput.current?.focus();
     if (await c.send(body, reply?.id)) {
       setText('');
       setReply(null);
@@ -352,6 +357,7 @@ export default function ThreadPane({ c, variant, onBack, onToggleInfo, onNavigat
           className="input"
           placeholder="Nhập tin nhắn..."
           maxLength={4000}
+          enterKeyHint="send"
           ref={textInput}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -367,11 +373,11 @@ export default function ThreadPane({ c, variant, onBack, onToggleInfo, onNavigat
             </button>
           </>
         ) : text.trim() === '' && voice.supported ? (
-          <button type="button" className="chat-send" aria-label="Ghi âm" disabled={c.sending} onClick={() => void voice.start()}>
+          <button type="button" className="chat-send" aria-label="Ghi âm" disabled={c.sending} onMouseDown={keepFocus} onClick={() => void voice.start()}>
             <Mic size={18} />
           </button>
         ) : (
-          <button type="submit" className="chat-send" aria-label="Gửi" disabled={c.sending || text.trim() === ''}>
+          <button type="submit" className="chat-send" aria-label="Gửi" disabled={c.sending || text.trim() === ''} onMouseDown={keepFocus}>
             <Send size={18} />
           </button>
         )}

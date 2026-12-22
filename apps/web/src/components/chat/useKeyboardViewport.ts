@@ -20,7 +20,10 @@ export function useKeyboardViewport(active: boolean) {
       root.style.setProperty('--vv-h', `${vv.height}px`);
       root.style.setProperty('--vv-top', `${vv.offsetTop}px`);
       root.style.setProperty('--kb-bottom', `${covered}px`);
-      root.classList.toggle('kb-open', window.innerHeight - vv.height > 120 || covered > 120);
+      const open = window.innerHeight - vv.height > 120 || covered > 120;
+      root.classList.toggle('kb-open', open);
+      // Trang Tin nhắn: giữ trang gốc ở đầu, để iOS chỉ dịch phần nhìn thấy chứ không trượt cả trang
+      if (open && window.scrollY !== 0 && document.querySelector('.chat-page')) window.scrollTo(0, 0);
     };
 
     // iOS đôi khi báo kích thước muộn hoặc thiếu khi bàn phím mở hay đóng: đo lại sau khi nó ổn định
