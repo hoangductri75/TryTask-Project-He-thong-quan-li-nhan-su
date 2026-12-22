@@ -9,6 +9,7 @@ import ListPane from './ListPane';
 import PickerPane from './PickerPane';
 import ThreadPane from './ThreadPane';
 import { useKeyboardViewport } from './useKeyboardViewport';
+import { useDraggablePanel } from './useDraggablePanel';
 import { useChatController } from './useChatController';
 import './ChatWidget.css';
 import './ChatApp.css';
@@ -26,6 +27,7 @@ export default function ChatApp({ variant }: { variant: 'panel' | 'page' }) {
   const panelRef = useRef<HTMLElement>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
   useKeyboardViewport(variant === 'page' || open);
+  const drag = useDraggablePanel(panelRef, variant === 'panel' && open);
   const c = useChatController({ userId: user?.id, orgId, visible: variant === 'page' || open });
 
   // Nút Trợ lý ở thanh trên mở khung chat (hoặc trang Tin nhắn) và chọn sẵn Trợ lý
@@ -153,7 +155,7 @@ export default function ChatApp({ variant }: { variant: 'panel' | 'page' }) {
       </button>
 
       {open && (
-        <section className="chat-panel" aria-label="Chat nội bộ" ref={panelRef}>
+        <section className="chat-panel" aria-label="Chat nội bộ" ref={panelRef} style={drag.style} {...drag.handlers}>
           {mode !== 'main' ? (
             <PickerPane c={c} mode={mode} onBack={() => setMode('main')} />
           ) : hasThread ? (

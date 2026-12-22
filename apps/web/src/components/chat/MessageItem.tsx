@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { TouchEvent as ReactTouchEvent } from 'react';
 import { Copy, FileText, MoreHorizontal, Pencil, Pin, Reply, Trash2 } from 'lucide-react';
 import { apiDownload } from '../../api/http';
 import { EMOJIS } from '../../api/chat';
@@ -111,16 +112,46 @@ export default function MessageItem({ m, mine, isGroup, senderAvatarUrl, canMode
   const [confirmRecall, setConfirmRecall] = useState(false);
   const [draft, setDraft] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
+  const pressTimer = useRef<number | null>(null);
+  const pressStart = useRef<{ x: number; y: number } | null>(null);
 
-  // Menu đóng khi bấm ra ngoài
+  // Menu đóng khi bấm hoặc chạm ra ngoài
   useEffect(() => {
     if (!menu) return;
-    const close = (e: MouseEvent) => {
+    const close = (e: MouseEvent | TouchEvent) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setMenu(false);
     };
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener('touchstart', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('touchstart', close);
+    };
   }, [menu]);
+
+  // Điện thoại: nhấn giữ tin nhắn khoảng nửa giây thì mở menu (thả tay hoặc lướt đi thì hủy)
+  const cancelPress = () => {
+    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+  };
+  const onTouchStart = (e: ReactTouchEvent) => {
+    if ((e.target as Element).closest('a, button, audio, video, input, textarea')) return;
+    const t = e.touches[0];
+    pressStart.current = { x: t.clientX, y: t.clientY };
+    cancelPress();
+    pressTimer.current = window.setTimeout(() => {
+      pressTimer.current = null;
+      navigator.vibrate?.(15);
+      setMenu(true);
+    }, 450);
+  };
+  const onTouchMove = (e: ReactTouchEvent) => {
+    const s = pressStart.current;
+    if (!s || pressTimer.current === null) return;
+    const t = e.touches[0];
+    if (Math.hypot(t.clientX - s.x, t.clientY - s.y) > 10) cancelPress();
+  };
+  useEffect(() => cancelPress, []);
 
   const startEdit = () => {
     setDraft(m.body);
@@ -161,7 +192,20 @@ export default function MessageItem({ m, mine, isGroup, senderAvatarUrl, canMode
       {!mine && isGroup && <small className="chat-sender">
           <PersonLink id={m.senderId}>{m.senderName ?? ''}</PersonLink>
         </small>}
-      <div className="chat-bubble-row">
+      <div
+        className="chat-bubble-row"
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={cancelPress}
+        onTouchCancel={cancelPress}
+        onContextMenu={(e) => {
+          // Trên điện thoại, nhấn giữ sinh ra menu của trình duyệt: thay bằng menu của tin nhắn
+          if (window.matchMedia('(hover: none)').matches) {
+            e.preventDefault();
+            setMenu(true);
+          }
+        }}
+      >
         <div className="chat-bubble">
           {m.pinned && (
             <span className="chat-pinned" title="Đã ghim">

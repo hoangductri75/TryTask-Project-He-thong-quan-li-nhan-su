@@ -15,7 +15,16 @@
 .chat-msg--mine .chat-bubble-row { flex-direction: row-reverse; }
 .chat-more { display: flex; padding: 4px; border: 0; border-radius: 50%; background: none; color: var(--color-text-muted); cursor: pointer; opacity: 0; }
 .chat-msg:hover .chat-more, .chat-more:focus-visible, .chat-more[aria-expanded='true'] { opacity: 1; }
-@media (hover: none) { .chat-more { opacity: 0.6; } }
+/* Điện thoại: bỏ nút ba chấm, nhấn giữ tin nhắn để mở menu */
+@media (hover: none) {
+  .chat-more { display: none; }
+  .chat-bubble { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .chat-bubble .chat-edit input { -webkit-user-select: text; user-select: text; }
+}
+
+/* Khung chat nhỏ: kéo bằng thanh tiêu đề */
+.chat-panel .chat-head { cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+.chat-panel .chat-head:active { cursor: grabbing; }
 .chat-menu { position: absolute; top: 100%; left: 0; z-index: 5; display: flex; flex-direction: column; min-width: 170px; padding: 6px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); box-shadow: 0 8px 24px rgba(31, 35, 41, 0.18); }
 .chat-menu--mine { right: 0; left: auto; }
 .chat-menu > button { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--color-text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
