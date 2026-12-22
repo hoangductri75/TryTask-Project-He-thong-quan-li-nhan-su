@@ -135,9 +135,12 @@
     top: var(--vv-top, 0px);
     left: 0;
     right: 0;
-    height: var(--vv-h, 100dvh);
+    bottom: var(--kb-bottom, 0px);
+    height: auto;
     z-index: 40;
   }
+  /* Bàn phím đang mở: trang không được trượt theo, tránh ô nhập bị đẩy lệch */
+  html.kb-open, html.kb-open body { overflow: hidden; overscroll-behavior: none; }
 }
 
 .chat-voice { display: block; width: 220px; max-width: 100%; height: 40px; }

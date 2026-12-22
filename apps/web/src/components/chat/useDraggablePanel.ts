@@ -35,6 +35,7 @@ function clamp(p: Pos, el: HTMLElement): Pos {
 // Kéo khung chat nhỏ đến bất kỳ đâu bằng thanh tiêu đề (chuột hoặc ngón tay); nhấp đúp thanh tiêu đề để trả về góc cũ
 export function useDraggablePanel(ref: RefObject<HTMLElement | null>, active: boolean) {
   const [pos, setPosState] = useState<Pos | null>(load);
+  const [wide, setWide] = useState(() => window.innerWidth >= 900);
   const drag = useRef<{ dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
   const posRef = useRef<Pos | null>(pos);
   // Cập nhật cùng lúc state (để vẽ) và ref (để đọc trong các hàm xử lý sự kiện)
@@ -47,6 +48,7 @@ export function useDraggablePanel(ref: RefObject<HTMLElement | null>, active: bo
   useEffect(() => {
     if (!active) return;
     const fit = () => {
+      setWide(window.innerWidth >= 900);
       const el = ref.current;
       const p = posRef.current;
       if (!el || !p) return;
@@ -61,6 +63,7 @@ export function useDraggablePanel(ref: RefObject<HTMLElement | null>, active: bo
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
     const el = ref.current;
     const target = e.target as Element;
+    if (window.innerWidth < 900) return;
     if (!el || !target.closest('.chat-head') || target.closest('button, a, input, select, textarea')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const r = el.getBoundingClientRect();
@@ -104,7 +107,7 @@ export function useDraggablePanel(ref: RefObject<HTMLElement | null>, active: bo
     save(null);
   };
 
-  const style: CSSProperties | undefined = pos
+  const style: CSSProperties | undefined = pos && wide
     ? { left: pos.left, top: pos.top, right: 'auto', bottom: 'auto' }
     : undefined;
 
