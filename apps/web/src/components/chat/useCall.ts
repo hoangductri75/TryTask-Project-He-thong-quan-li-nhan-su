@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sendSignal } from '../../api/chat';
+import { ApiError } from '../../api/http';
 import type { CallEvent } from '../../api/chat';
 
 // Chỉ dùng máy chủ STUN công cộng (miễn phí). Mạng công ty chặn nghiêm ngặt có thể cần thêm máy chủ TURN.
@@ -12,6 +13,21 @@ export type CallState = {
   video: boolean;
   phase: 'calling' | 'incoming' | 'connecting' | 'connected';
 };
+
+// Báo đúng nguyên nhân thay vì một câu chung chung
+function callStartError(err: unknown, video: boolean): string {
+  if (err instanceof DOMException) {
+    if (err.name === 'NotAllowedError') return 'Bạn chưa cho phép dùng micro hoặc camera. Hãy bật quyền trong cài đặt trang web rồi gọi lại.';
+    if (err.name === 'NotFoundError') return video ? 'Máy này không tìm thấy micro hoặc camera.' : 'Máy này không tìm thấy micro.';
+    if (err.name === 'NotReadableError') return 'Micro hoặc camera đang được ứng dụng khác sử dụng.';
+  }
+  if (err instanceof ApiError) {
+    if (err.status === 409) return 'Người này hiện không trực tuyến, chưa thể gọi.';
+    if (err.status === 404) return 'Chỉ gọi được trong cuộc trò chuyện riêng giữa hai người.';
+    if (err.status === 429) return 'Bạn thao tác quá nhanh, hãy thử lại sau ít phút.';
+  }
+  return 'Không thể bắt đầu cuộc gọi. Hãy tải lại trang rồi thử lại.';
+}
 
 export function useCall(myUserId: string | undefined) {
   const [call, setCall] = useState<CallState | null>(null);
@@ -83,11 +99,7 @@ export function useCall(myUserId: string | undefined) {
         local.current = null;
         setLocalStream(null);
         setCall(null);
-        setError(
-          err instanceof DOMException && err.name === 'NotAllowedError'
-            ? 'Bạn chưa cho phép dùng micro hoặc camera.'
-            : 'Không thể bắt đầu cuộc gọi (người nhận có thể đang không trực tuyến).',
-        );
+        setError(callStartError(err, video));
       }
     },
     [getMedia],
