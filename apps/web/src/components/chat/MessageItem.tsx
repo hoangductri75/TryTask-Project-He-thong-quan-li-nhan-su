@@ -138,7 +138,9 @@ export default function MessageItem({ m, mine, isGroup, senderAvatarUrl, canMode
   const showAvatar = isGroup && !mine;
   const avatar = showAvatar && (
     <span className="chat-msg-avatar">
-      <Avatar name={m.senderName ?? ''} url={senderAvatarUrl} size={30} />
+      <PersonLink id={m.senderId}>
+        <Avatar name={m.senderName ?? ''} url={senderAvatarUrl} size={30} />
+      </PersonLink>
     </span>
   );
   const msgClass = `chat-msg ${mine ? 'chat-msg--mine' : ''} ${showAvatar ? 'chat-msg--avatar' : ''}`;
