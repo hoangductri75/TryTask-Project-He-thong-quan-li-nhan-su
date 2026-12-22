@@ -25,7 +25,30 @@
 /* Khung chat nhỏ: kéo bằng thanh tiêu đề */
 .chat-panel .chat-head { cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
 .chat-panel .chat-head:active { cursor: grabbing; }
-.chat-resize { position: absolute; top: 0; left: 0; z-index: 3; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, rgba(255, 255, 255, 0.85) 0 2px, transparent 2px 5px, rgba(255, 255, 255, 0.85) 5px 7px, transparent 7px); }
+/* Nút kéo đổi cỡ ở góc trên bên trái (máy tính: kéo bằng chuột; điện thoại: kéo hoặc chụm, giãn hai ngón tay) */
+.chat-panel { touch-action: pan-x pan-y; }
+.chat-panel .chat-head { padding-left: 28px; }
+.chat-resize {
+  position: absolute; top: 4px; left: 4px; z-index: 3; width: 22px; height: 22px;
+  border-radius: 7px; cursor: nwse-resize; touch-action: none;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0 2px, transparent 2px 6px, rgba(255, 255, 255, 0.95) 6px 8px, transparent 8px 12px, rgba(255, 255, 255, 0.95) 12px 14px, transparent 14px) 3px 3px / 14px 14px no-repeat,
+    rgba(255, 255, 255, 0.16);
+  transition: background-color 0.15s ease;
+}
+.chat-resize:hover, .chat-resize:active { background-color: rgba(255, 255, 255, 0.32); }
+/* Điện thoại: bàn phím đang mở thì khung chat tạm phủ đúng phần màn hình còn lại để còn gõ được */
+@media (max-width: 899px) {
+  html.kb-open .chat-panel {
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    top: calc(var(--vv-top, 0px) + 8px) !important;
+    bottom: auto !important;
+    max-height: none !important;
+    height: calc(var(--vv-h, 100dvh) - 16px) !important;
+  }
+}
 .chat-menu { position: absolute; top: 100%; left: 0; z-index: 5; display: flex; flex-direction: column; min-width: 170px; padding: 6px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); box-shadow: 0 8px 24px rgba(31, 35, 41, 0.18); }
 .chat-menu--mine { right: 0; left: auto; }
 .chat-menu > button { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--color-text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }

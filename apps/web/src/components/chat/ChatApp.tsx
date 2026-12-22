@@ -137,7 +137,7 @@ export default function ChatApp({ variant }: { variant: 'panel' | 'page' }) {
 
       {open && (
         <section className="chat-panel" aria-label="Chat nội bộ" ref={panelRef} style={drag.style} {...drag.handlers}>
-          {drag.wide && <span className="chat-resize" title="Kéo để phóng to, thu nhỏ" aria-hidden="true" {...drag.resizeHandlers} />}
+          <span className="chat-resize" title="Kéo để phóng to, thu nhỏ" aria-hidden="true" {...drag.resizeHandlers} />
           {mode !== 'main' ? (
             <PickerPane c={c} mode={mode} onBack={() => setMode('main')} />
           ) : hasThread ? (
