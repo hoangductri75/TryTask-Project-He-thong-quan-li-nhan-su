@@ -17,6 +17,7 @@ import OrganizationPage from './pages/OrganizationPage';
 import JoinPage from './pages/JoinPage';
 import MyProfilePage from './pages/MyProfilePage';
 import MyPayslipsPage from './pages/MyPayslipsPage';
+import AnnouncementsPage from './pages/AnnouncementsPage';
 import AttendancePage from './pages/AttendancePage';
 import AttendanceManagePage from './pages/AttendanceManagePage';
 import AttendanceSettingsPage from './pages/AttendanceSettingsPage';
@@ -83,6 +84,7 @@ function App() {
               <Route path="/leave" element={<LeavePage />} />
               <Route path="/tasks" element={<TasksPage />} />
               <Route path="/chat" element={<ChatPage />} />
+              <Route path="/announcements" element={<AnnouncementsPage />} />
 
               {/* Các trang quản lý: phân quyền theo vai trò trong tổ chức đang chọn */}
               <Route element={<RequirePermission anyOf={['employees.view_all', 'employees.manage']} />}>

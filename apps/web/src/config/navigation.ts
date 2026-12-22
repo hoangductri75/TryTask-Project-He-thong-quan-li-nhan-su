@@ -7,6 +7,7 @@ import {
   CreditCard,
   LayoutDashboard,
   ListTodo,
+  Megaphone,
   MessageCircle,
   MessageSquare,
   Network,
@@ -51,6 +52,7 @@ export const navItems: NavItem[] = [
   { label: 'Nghỉ phép', to: '/leave', icon: CalendarCheck, group: 'personal' },
   { label: 'Công việc', to: '/tasks', icon: ListTodo, group: 'personal' },
   { label: 'Tin nhắn', to: '/chat', icon: MessageSquare, group: 'personal' },
+  { label: 'Thông báo', to: '/announcements', icon: Megaphone, group: 'personal' },
 
   {
     label: 'Tổ chức',

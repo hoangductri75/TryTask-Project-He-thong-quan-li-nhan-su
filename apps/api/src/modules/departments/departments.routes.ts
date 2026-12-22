@@ -7,7 +7,7 @@ import { authenticate } from '../../middlewares/auth.js';
 import { orgOf, requireOrg } from '../orgs/access.js';
 
 const idParams = z.object({ id: z.string().uuid() });
-
+//Qtac ktra dlieu
 const departmentBody = z.object({
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().max(500).nullable().optional(),
