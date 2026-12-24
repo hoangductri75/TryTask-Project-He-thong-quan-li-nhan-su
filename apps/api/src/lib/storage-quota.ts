@@ -6,6 +6,7 @@ const GB = 1024 * 1024 * 1024;
 const GB_BY_TIER: { maxEmployees: number; gb: number }[] = [
   { maxEmployees: 50, gb: 2 },
   { maxEmployees: 100, gb: 5 },
+  { maxEmployees: 200, gb: 10 },
   { maxEmployees: 300, gb: 20 },
   { maxEmployees: 600, gb: 50 },
   { maxEmployees: 1000, gb: 100 },

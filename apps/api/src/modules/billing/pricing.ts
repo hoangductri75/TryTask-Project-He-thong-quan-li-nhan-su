@@ -2,9 +2,10 @@
 export const TIERS = [
   { maxEmployees: 50, pricePerMonth: 500_000 },
   { maxEmployees: 100, pricePerMonth: 1_000_000 },
-  { maxEmployees: 300, pricePerMonth: 5_000_000 },
-  { maxEmployees: 600, pricePerMonth: 10_000_000 },
-  { maxEmployees: 1000, pricePerMonth: 20_000_000 },
+  { maxEmployees: 200, pricePerMonth: 2_500_000 },
+  { maxEmployees: 300, pricePerMonth: 4_000_000 },
+  { maxEmployees: 600, pricePerMonth: 8_000_000 },
+  { maxEmployees: 1000, pricePerMonth: 15_000_000 },
 ] as const;
 
 // 3 tháng: 0%, 6 tháng: 5%, 9 tháng: 6%, sau đó mỗi chu kỳ 3 tháng thêm 1%
